@@ -129,7 +129,8 @@
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="InputBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="18">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
+                        <!-- O próprio campo aplica o Padding ao texto; repeti-lo aqui cortaria as letras. -->
+                        <ScrollViewer x:Name="PART_ContentHost" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="InputBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Trigger>
@@ -329,6 +330,11 @@
                     <Setter Property="Width" Value="Auto" />
                     <Setter Property="Height" Value="12" />
                     <Setter Property="Template" Value="{StaticResource HorizontalSlimScrollBarTemplate}" />
+                </Trigger>
+                <!-- Sem nada para rolar, some sem mudar a largura do conteúdo. -->
+                <Trigger Property="Maximum" Value="0">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="IsHitTestVisible" Value="False" />
                 </Trigger>
             </Style.Triggers>
         </Style>

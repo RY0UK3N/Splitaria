@@ -108,6 +108,18 @@ public partial class MainWindow : Window
     private void UpdatePreviewHost() => PreviewHost.Visibility =
         _foldersOpen || DropOverlay.Visibility == Visibility.Visible ? Visibility.Hidden : Visibility.Visible;
 
+    /// <summary>
+    /// A área de clique do vídeo é outra janela, que a biblioteca só esconde ao fechar o app.
+    /// Sem isto, ela continuaria invisível por cima do que ocupasse o lugar do vídeo.
+    /// </summary>
+    private void PreviewVideo_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (GetWindow(PreviewVideoClickArea) is not { } clickWindow || clickWindow == this) return;
+        // Reaparecer não pode tirar o teclado das miniaturas.
+        clickWindow.ShowActivated = false;
+        clickWindow.Visibility = PreviewVideo.IsVisible ? Visibility.Visible : Visibility.Hidden;
+    }
+
     private void Route_Click(object sender, RoutedEventArgs e) => ToggleFolders();
     private void FoldersVeil_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => ToggleFolders();
 
@@ -544,9 +556,11 @@ public partial class MainWindow : Window
         CloseDetails();
         RefreshSpaceSummary();
         UpdateOrganizeButtonState();
-        CompletionTitleText.Text = result.WasCanceled ? "Organização cancelada" : "Tudo organizado";
-        CompletionIconText.Text = result.WasCanceled ? "!" : "✓";
-        if (!result.WasCanceled && result.Failed > 0) (CompletionTitleText.Text, CompletionIconText.Text) = ("Organização concluída", "!");
+        var isComplete = !result.WasCanceled && result.Failed == 0;
+        CompletionTitleText.Text = isComplete ? "Tudo organizado" : result.WasCanceled ? "Organização cancelada" : "Organização concluída";
+        CompletionIconText.Text = isComplete ? "✓" : "!";
+        CompletionIconText.SetResourceReference(TextBlock.ForegroundProperty, isComplete ? "SuccessTextBrush" : "AttentionBrush");
+        CompletionIcon.SetResourceReference(Border.BackgroundProperty, isComplete ? "SuccessBackgroundBrush" : "ControlBackgroundBrush");
         CompletionSummaryText.Text = $"{CountLabel(result.CopiedPhotos, "foto")} e {CountLabel(result.CopiedVideos, "vídeo")} {(result.Copied == 1 ? "copiado" : "copiados")}, " +
             $"{CountLabel(result.Skipped, "ignorado")}, {(result.Failed == 0 ? "nenhuma falha" : CountLabel(result.Failed, "falha"))}.";
         CompletionSubtitleText.Text = result.WasCanceled

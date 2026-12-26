@@ -207,7 +207,7 @@
                             </DataGridTemplateColumn.Header>
                             <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Arquivo" Binding="{Binding Name}" SortMemberPath="Name" Width="*" MinWidth="130" IsReadOnly="True">
+                        <DataGridTextColumn Header="Arquivo" Binding="{Binding Name}" SortMemberPath="Name" Width="*" MinWidth="120" IsReadOnly="True">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -220,9 +220,9 @@
                                             ElementStyle="{StaticResource GridTextStyle}" />
                         <DataGridTextColumn Header="Data" Binding="{Binding DateLabel}" SortMemberPath="Date" Width="92" MinWidth="92" IsReadOnly="True"
                                             ElementStyle="{StaticResource GridTextStyle}" />
-                        <DataGridTextColumn Header="Data obtida de" Binding="{Binding DateSource}" SortMemberPath="DateSource" Width="136" MinWidth="136" IsReadOnly="True"
+                        <DataGridTextColumn Header="Data obtida de" Binding="{Binding DateSource}" SortMemberPath="DateSource" Width="128" MinWidth="128" IsReadOnly="True"
                                             ElementStyle="{StaticResource GridTextStyle}" />
-                        <DataGridTemplateColumn Header="Situação" SortMemberPath="StatusLabel" Width="166" MinWidth="166" IsReadOnly="True">
+                        <DataGridTemplateColumn Header="Situação" SortMemberPath="StatusLabel" Width="150" MinWidth="150" IsReadOnly="True">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -230,6 +230,7 @@
                                         <TextBlock x:Name="StatusLabel" Text="{Binding StatusLabel}" Foreground="{DynamicResource SuccessTextBrush}" FontSize="12" VerticalAlignment="Center" />
                                     </StackPanel>
                                     <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding HasUncertainDate}" Value="True"><Setter TargetName="StatusDot" Property="Foreground" Value="{DynamicResource WarningTextBrush}" /><Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource WarningTextBrush}" /></DataTrigger>
                                         <DataTrigger Binding="{Binding NeedsAttention}" Value="True"><Setter TargetName="StatusDot" Property="Foreground" Value="{DynamicResource WarningTextBrush}" /><Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource WarningTextBrush}" /></DataTrigger>
                                         <DataTrigger Binding="{Binding DuplicateKind}" Value="{x:Static core:DuplicateKind.IdenticalAtDestination}"><Setter TargetName="StatusDot" Property="Foreground" Value="{DynamicResource ErrorTextBrush}" /><Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource ErrorTextBrush}" /></DataTrigger>
                                     </DataTemplate.Triggers>
@@ -255,17 +256,18 @@
                         <TextBlock x:Name="SelectedNameText" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                    ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                     </DockPanel>
-                    <Border DockPanel.Dock="Top" Height="210" Background="{DynamicResource HoverBrush}" CornerRadius="10" Cursor="Hand"
+                    <Border DockPanel.Dock="Top" Height="190" Background="{DynamicResource HoverBrush}" CornerRadius="10" Cursor="Hand"
                             ToolTip="Clique para ampliar" MouseLeftButtonUp="Preview_Click">
                         <Grid x:Name="PreviewHost">
                             <Image x:Name="PreviewImage" Stretch="Uniform" Margin="4" />
-                            <vlc:VideoView x:Name="PreviewVideo" Margin="4" Visibility="Collapsed">
-                                <Border Background="#01000000" Cursor="Hand" ToolTip="Clique para ampliar" MouseLeftButtonUp="Preview_Click" />
+                            <vlc:VideoView x:Name="PreviewVideo" Margin="4" Visibility="Collapsed" IsVisibleChanged="PreviewVideo_IsVisibleChanged">
+                                <Border x:Name="PreviewVideoClickArea" Background="#01000000" Cursor="Hand" ToolTip="Clique para ampliar" MouseLeftButtonUp="Preview_Click" />
                             </vlc:VideoView>
                             <TextBlock x:Name="PreviewPlaceholder" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="24" Visibility="Collapsed" />
                         </Grid>
                     </Border>
+                    <CheckBox x:Name="CopyCheckBox" DockPanel.Dock="Bottom" Margin="0,12,0,0" Click="CopyCheckBox_Click" />
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,14,-10,0" Focusable="False">
                         <StackPanel Margin="0,0,10,0">
                             <DockPanel x:Name="NotePanel" Margin="0,0,0,14">
@@ -284,7 +286,6 @@
                             <TextBlock x:Name="SelectedSourceText" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,12" />
                             <TextBlock Text="Vai para" Style="{StaticResource FieldLabelStyle}" />
                             <TextBlock x:Name="SelectedDestinationText" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,14" />
-                            <CheckBox x:Name="CopyCheckBox" Click="CopyCheckBox_Click" />
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
@@ -319,8 +320,8 @@
 
         <!-- Conclusão -->
         <StackPanel x:Name="CompletionPanel" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,56" Visibility="Collapsed">
-            <Border Width="64" Height="64" CornerRadius="32" Background="{DynamicResource SuccessBackgroundBrush}">
-                <TextBlock x:Name="CompletionIconText" Text="✓" Foreground="{DynamicResource SuccessTextBrush}" FontSize="28" FontWeight="SemiBold"
+            <Border x:Name="CompletionIcon" Width="64" Height="64" CornerRadius="32">
+                <TextBlock x:Name="CompletionIconText" Text="✓" FontSize="28" FontWeight="SemiBold"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <TextBlock x:Name="CompletionTitleText" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,22,0,0" />

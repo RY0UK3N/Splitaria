@@ -65,7 +65,7 @@
                             <TextBlock x:Name="AvailableVersionText" Grid.Column="1" Text="Não verificada" />
                         </Grid>
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button x:Name="UpdateButton" Content="Verificar atualizações" Background="{DynamicResource SurfaceBrush}" Click="CheckUpdates_Click" />
+                            <Button x:Name="UpdateButton" Margin="0" Content="Verificar atualizações" Background="{DynamicResource SurfaceBrush}" Click="CheckUpdates_Click" />
                             <Button Content="Abrir no GitHub" Margin="8,0,0,0" Background="{DynamicResource SurfaceBrush}" Click="OpenRepository_Click" />
                         </StackPanel>
                         <TextBlock x:Name="UpdateStatusText" FontSize="12" Foreground="{DynamicResource MutedTextBrush}"
@@ -80,7 +80,7 @@
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="UpdateActionsPanel" Orientation="Horizontal" Margin="0,12,0,0" Visibility="Collapsed">
-                            <Button x:Name="InstallUpdateButton" Style="{StaticResource PrimaryButtonStyle}" Click="InstallUpdate_Click">
+                            <Button x:Name="InstallUpdateButton" Margin="0" Style="{StaticResource PrimaryButtonStyle}" Click="InstallUpdate_Click">
                                 <TextBlock Text="Baixar e instalar" FontWeight="SemiBold"
                                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                             </Button>

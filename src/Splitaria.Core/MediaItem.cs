@@ -54,8 +54,8 @@ public sealed class MediaItem : INotifyPropertyChanged
     {
         DuplicateKind.InSource => "Duplicado na origem",
         DuplicateKind.IdenticalAtDestination => "Já existe no destino",
-        DuplicateKind.NameConflictAtDestination => "Nome já usado no destino",
-        _ => IsRenamed ? "Será renomeado" : "Pronto para copiar"
+        DuplicateKind.NameConflictAtDestination => "Nome já usado",
+        _ => IsRenamed ? "Será renomeado" : HasUncertainDate ? "Conferir data" : "Pronto para copiar"
     };
 
     internal void Reschedule(DateTime date, string destinationPath, DuplicateKind duplicateKind, string? duplicateOf)
