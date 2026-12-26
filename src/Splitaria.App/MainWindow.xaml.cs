@@ -466,7 +466,7 @@ public partial class MainWindow : Window
         EditDateButton.Content = count > 1 ? $"Corrigir data ({count})" : "Corrigir data";
         if (FilesGrid.SelectedItem is not MediaItem item) return;
         SelectedNameText.Text = item.Name;
-        SelectedDateText.Text = $"Data usada: {item.DateLabel} · {item.DateSource}";
+        SelectedDateText.Text = $"{item.DateLabel} · {item.DateSource}";
         SelectedSourceText.Text = $"Origem: {item.SourcePath}";
         SelectedDestinationText.Text = $"Destino: {item.DestinationPath}";
         SelectedDuplicateText.Text = item.HasDuplicateIssue
@@ -679,10 +679,13 @@ public partial class MainWindow : Window
 
     private bool ValidateFolders()
     {
-        if (_sourceFolders.Count == 0 || _sourceFolders.Any(folder => !Directory.Exists(folder)))
-            return Warn("Adicione ao menos uma pasta de origem válida.");
+        if (_sourceFolders.Count == 0) return Warn("Adicione ao menos uma pasta de origem.");
+        if (_sourceFolders.FirstOrDefault(folder => !Directory.Exists(folder)) is { } missingSource)
+            return Warn($"Esta pasta de origem não está disponível:\n{missingSource}\n\nConecte o disco ou remova a pasta da lista.");
         if (string.IsNullOrWhiteSpace(PhotoDestinationTextBox.Text) || string.IsNullOrWhiteSpace(VideoDestinationTextBox.Text))
             return Warn("Escolha os destinos de fotos e vídeos.");
+        if (new[] { PhotoDestinationTextBox.Text, VideoDestinationTextBox.Text }.FirstOrDefault(folder => !Directory.Exists(folder)) is { } missingDestination)
+            return Warn($"Esta pasta de destino não está disponível:\n{missingDestination}\n\nConecte o disco ou escolha outra pasta.");
         if (_sourceFolders.Any(source => IsSameOrSubfolder(PhotoDestinationTextBox.Text, source) ||
                                          IsSameOrSubfolder(VideoDestinationTextBox.Text, source)))
             return Warn("Os destinos não podem ficar dentro da pasta de origem.");
@@ -714,30 +717,22 @@ public partial class MainWindow : Window
         VideoDestinationTextBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
     }
 
-    /// <summary>Recupera as pastas da última vez e avisa quando alguma não está mais disponível.</summary>
+    /// <summary>
+    /// Recupera as pastas da última vez. As indisponíveis, como as de um HD desligado, continuam na tela:
+    /// trocá-las sozinho poderia levar as cópias para o lugar errado.
+    /// </summary>
     private void RestoreFolders()
     {
         SubfoldersCheckBox.IsChecked = Settings.IncludeSubfolders;
-        var unavailable = new List<string>();
-        foreach (var folder in Settings.SourceFolders)
-        {
-            if (Directory.Exists(folder)) _sourceFolders.Add(folder);
-            else unavailable.Add(folder);
-        }
-        RestoreDestination(PhotoDestinationTextBox, Settings.PhotoDestination, unavailable);
-        RestoreDestination(VideoDestinationTextBox, Settings.VideoDestination, unavailable);
-        if (unavailable.Count == 0) return;
-        StatusText.Text = unavailable.Count == 1
-            ? $"Pasta indisponível: {unavailable[0]}. Confira a origem e os destinos"
-            : $"{unavailable.Count} pastas indisponíveis. Confira a origem e os destinos";
-        StatusText.ToolTip = string.Join(Environment.NewLine, unavailable);
-    }
+        foreach (var folder in Settings.SourceFolders) _sourceFolders.Add(folder);
+        if (!string.IsNullOrWhiteSpace(Settings.PhotoDestination)) PhotoDestinationTextBox.Text = Settings.PhotoDestination;
+        if (!string.IsNullOrWhiteSpace(Settings.VideoDestination)) VideoDestinationTextBox.Text = Settings.VideoDestination;
 
-    private static void RestoreDestination(TextBox target, string? folder, List<string> unavailable)
-    {
-        if (string.IsNullOrWhiteSpace(folder) || folder == target.Text) return;
-        if (Directory.Exists(folder)) target.Text = folder;
-        else unavailable.Add(folder);
+        var unavailable = _sourceFolders.Append(PhotoDestinationTextBox.Text).Append(VideoDestinationTextBox.Text)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Where(folder => !Directory.Exists(folder)).ToArray();
+        if (unavailable.Length == 0) return;
+        StatusText.Text = unavailable.Length == 1 ? "1 pasta não está disponível" : $"{unavailable.Length} pastas não estão disponíveis";
+        StatusText.ToolTip = string.Join(Environment.NewLine, unavailable);
     }
 
     private void InvalidateAnalysis()

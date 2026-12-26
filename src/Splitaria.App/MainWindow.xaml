@@ -210,8 +210,8 @@
                             <TextBlock Text="Revisão dos arquivos" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <StackPanel x:Name="FilterPanel" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Hidden">
                                 <Grid Width="180" Margin="0,0,8,0">
-                                    <TextBox x:Name="SearchTextBox" Padding="10,6" ToolTip="Busca no nome, na pasta e na data" TextChanged="SearchTextBox_TextChanged" />
-                                    <TextBlock x:Name="SearchPlaceholder" Text="Buscar" FontSize="13" Margin="13,0,0,0" VerticalAlignment="Center"
+                                    <TextBox x:Name="SearchTextBox" Padding="6,3" VerticalAlignment="Center" ToolTip="Busca no nome, na pasta e na data" TextChanged="SearchTextBox_TextChanged" />
+                                    <TextBlock x:Name="SearchPlaceholder" Text="Buscar" FontSize="13" Margin="15,0,0,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource MutedTextBrush}" IsHitTestVisible="False" />
                                 </Grid>
                                 <ComboBox x:Name="FilterCombo" Width="170" Padding="11,6" SelectedIndex="0" SelectionChanged="FilterCombo_SelectionChanged">
