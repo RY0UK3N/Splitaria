@@ -44,3 +44,30 @@ jobs:
           path: publish/installer/*.exe
           if-no-files-found: error
           retention-days: 14
+
+  # Uma versão nova na main vira pré-lançamento: o app só a oferece como atualização
+  # depois que o pré-lançamento é testado e promovido a versão mais recente.
+  pre-lancamento:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: instalador
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Splitaria-instalador
+          path: instalador
+      - name: Criar o pré-lançamento, se a versão for nova
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Splitaria.App/Splitaria.App.csproj)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "A versão $version já existe."
+            exit 0
+          fi
+          gh release create "v$version" "instalador/Splitaria-Setup-$version-win-x64.exe" --prerelease \
+            --target "$GITHUB_SHA" --title "Splitaria $version" --notes-file "docs/releases/v$version.md"
