@@ -197,6 +197,8 @@ async Task TestUnreadableItemsAsync(MediaScanner scanner)
     {
         security.RemoveAccessRule(rule);
         folder.SetAccessControl(security);
+        // A exclusão recursiva da pasta de testes falha em atalhos; sem recursão, só o atalho é removido.
+        Directory.Delete(Path.Combine(input, "loop"));
     }
 }
 
