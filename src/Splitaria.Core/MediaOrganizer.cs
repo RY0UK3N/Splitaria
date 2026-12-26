@@ -3,8 +3,9 @@ using System.IO;
 namespace Splitaria.Core;
 
 public enum DuplicateAction { Skip, KeepBoth, Replace }
-public sealed record OrganizationResult(int CopiedPhotos, int CopiedVideos, int Skipped, int Failed)
+public sealed record OrganizationResult(int CopiedPhotos, int CopiedVideos, int Skipped, IReadOnlyList<FileIssue> Failures)
 {
+    public int Failed => Failures.Count;
     public int Copied => CopiedPhotos + CopiedVideos;
     public int Processed => Copied + Skipped + Failed;
 }
@@ -15,58 +16,86 @@ public sealed class MediaOrganizer
         IProgress<(int Current, int Total)>? progress = null, CancellationToken cancellationToken = default)
     {
         var selected = items.Where(item => item.IsSelected).ToArray();
-        var copiedPhotos = 0; var copiedVideos = 0; var skipped = 0; var failed = 0;
+        // Nomes já prometidos a outros itens do lote: uma cópia numerada não pode ocupá-los.
+        var planned = selected.Where(item => !item.HasDuplicateIssue).Select(item => item.DestinationPath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var failures = new List<FileIssue>();
+        var copiedPhotos = 0; var copiedVideos = 0; var skipped = 0;
         for (var index = 0; index < selected.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var item = selected[index];
             try
             {
-                if (item.HasDuplicateIssue && duplicateAction == DuplicateAction.Skip) skipped++;
+                var target = await Task.Run(() => ResolveTarget(item, duplicateAction, planned, written), cancellationToken);
+                if (target is not { } resolved) skipped++;
                 else
                 {
-                    var destinationPath = item.DestinationPath;
-                    if (File.Exists(destinationPath))
-                    {
-                        if (duplicateAction == DuplicateAction.Skip)
-                        {
-                            skipped++;
-                            progress?.Report((index + 1, selected.Length));
-                            continue;
-                        }
-                        if (duplicateAction == DuplicateAction.KeepBoth)
-                            destinationPath = GetAvailableName(destinationPath);
-                        else if (Path.GetFullPath(item.SourcePath).Equals(Path.GetFullPath(destinationPath), StringComparison.OrdinalIgnoreCase))
-                        {
-                            skipped++;
-                            progress?.Report((index + 1, selected.Length));
-                            continue;
-                        }
-                    }
-                    Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-                    await using var source = new FileStream(item.SourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
-                    var createMode = duplicateAction == DuplicateAction.Replace ? FileMode.Create : FileMode.CreateNew;
-                    await using var destination = new FileStream(destinationPath, createMode, FileAccess.Write, FileShare.None, 81920, true);
-                    await source.CopyToAsync(destination, cancellationToken);
-                    File.SetLastWriteTime(destinationPath, File.GetLastWriteTime(item.SourcePath));
+                    await CopyFileAsync(item.SourcePath, resolved.Path, resolved.Overwrite, cancellationToken);
+                    written.Add(resolved.Path);
                     if (item.Kind == MediaKind.Photo) copiedPhotos++;
                     else copiedVideos++;
                 }
             }
-            catch (IOException) { failed++; }
-            catch (UnauthorizedAccessException) { failed++; }
+            catch (Exception ex) when (FileIssue.IsFileError(ex)) { failures.Add(FileIssue.From(item.SourcePath, ex)); }
             progress?.Report((index + 1, selected.Length));
         }
-        return new OrganizationResult(copiedPhotos, copiedVideos, skipped, failed);
+        return new OrganizationResult(copiedPhotos, copiedVideos, skipped, failures);
     }
 
-    private static string GetAvailableName(string path)
+    /// <summary>Decide onde gravar o item; nulo significa ignorar.</summary>
+    private static (string Path, bool Overwrite)? ResolveTarget(MediaItem item, DuplicateAction action,
+        HashSet<string> planned, HashSet<string> written)
     {
-        var folder = Path.GetDirectoryName(path)!; var name = Path.GetFileNameWithoutExtension(path); var extension = Path.GetExtension(path);
+        if (item.HasDuplicateIssue && action == DuplicateAction.Skip) return null;
+        var destination = item.DestinationPath;
+        if (!File.Exists(destination)) return (destination, false);
+        if (item.HasDuplicateIssue && action == DuplicateAction.KeepBoth) return (GetAvailableName(destination, planned), false);
+
+        // Só substitui o que o usuário viu na revisão, nunca um arquivo gravado neste mesmo lote.
+        var approvedReplacement = action == DuplicateAction.Replace && !written.Contains(destination)
+            && item.DuplicateKind is DuplicateKind.IdenticalAtDestination or DuplicateKind.NameConflictAtDestination;
+        if (approvedReplacement)
+            return Path.GetFullPath(item.SourcePath).Equals(Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase)
+                ? null : (destination, true);
+
+        // O destino foi ocupado depois da análise: ignora se for o mesmo conteúdo, senão preserva os dois.
+        return FileComparer.AreEqual(item.SourcePath, destination) ? null : (GetAvailableName(destination, planned), false);
+    }
+
+    /// <summary>Grava em um arquivo temporário e só assume o nome final quando a cópia está completa.</summary>
+    private static async Task CopyFileAsync(string sourcePath, string destinationPath, bool overwrite, CancellationToken cancellationToken)
+    {
+        var folder = Path.GetDirectoryName(destinationPath)!;
+        Directory.CreateDirectory(folder);
+        var temporaryPath = Path.Combine(folder, $".splitaria-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await using (var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
+            await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            {
+                await source.CopyToAsync(temporary, cancellationToken);
+                // Antes de descartar o arquivo antigo, garante que o novo chegou ao disco.
+                if (overwrite) temporary.Flush(true);
+            }
+            File.SetLastWriteTime(temporaryPath, File.GetLastWriteTime(sourcePath));
+            File.Move(temporaryPath, destinationPath, overwrite);
+        }
+        catch
+        {
+            try { File.Delete(temporaryPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    private static string GetAvailableName(string path, HashSet<string> planned)
+    {
         for (var index = 2; ; index++)
         {
-            var candidate = Path.Combine(folder, $"{name} ({index}){extension}");
-            if (!File.Exists(candidate)) return candidate;
+            var candidate = FileComparer.NumberedName(path, index);
+            if (!File.Exists(candidate) && !planned.Contains(candidate)) return candidate;
         }
     }
 }

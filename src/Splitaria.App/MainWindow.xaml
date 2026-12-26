@@ -254,6 +254,7 @@
                                     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
                                     <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource ViewingBackgroundBrush}" /></Trigger>
                                     <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Background" Value="{DynamicResource SelectionBackgroundBrush}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding IsRenamed}" Value="True"><Setter Property="ToolTip" Value="Outro arquivo diferente tem o mesmo nome; este será copiado com um número" /></DataTrigger>
                                     <DataTrigger Binding="{Binding DuplicateKind}" Value="{x:Static core:DuplicateKind.InSource}"><Setter Property="ToolTip" Value="Mesmo conteúdo encontrado em mais de uma origem" /></DataTrigger>
                                     <DataTrigger Binding="{Binding DuplicateKind}" Value="{x:Static core:DuplicateKind.IdenticalAtDestination}"><Setter Property="ToolTip" Value="Cópia idêntica já existente no destino" /></DataTrigger>
                                     <DataTrigger Binding="{Binding DuplicateKind}" Value="{x:Static core:DuplicateKind.NameConflictAtDestination}"><Setter Property="ToolTip" Value="Outro arquivo utiliza esse nome no destino" /></DataTrigger>
@@ -321,7 +322,7 @@
                                                 ElementStyle="{StaticResource GridTextStyle}" />
                             <DataGridTextColumn Header="DATA OBTIDA DE" Binding="{Binding DateSource}" SortMemberPath="DateSource" Width="125" IsReadOnly="True"
                                                 ElementStyle="{StaticResource GridTextStyle}" />
-                            <DataGridTemplateColumn Header="SITUAÇÃO" SortMemberPath="DuplicateKind" Width="170" IsReadOnly="True">
+                            <DataGridTemplateColumn Header="SITUAÇÃO" SortMemberPath="StatusLabel" Width="170" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
@@ -329,7 +330,7 @@
                                             <TextBlock x:Name="StatusLabel" Text="{Binding StatusLabel}" Foreground="{DynamicResource SuccessTextBrush}" FontSize="12" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <DataTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding HasDuplicateIssue}" Value="True"><Setter TargetName="StatusDot" Property="Foreground" Value="{DynamicResource WarningTextBrush}" /><Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource WarningTextBrush}" /></DataTrigger>
+                                            <DataTrigger Binding="{Binding NeedsAttention}" Value="True"><Setter TargetName="StatusDot" Property="Foreground" Value="{DynamicResource WarningTextBrush}" /><Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource WarningTextBrush}" /></DataTrigger>
                                             <DataTrigger Binding="{Binding DuplicateKind}" Value="{x:Static core:DuplicateKind.IdenticalAtDestination}"><Setter TargetName="StatusDot" Property="Foreground" Value="{DynamicResource ErrorTextBrush}" /><Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource ErrorTextBrush}" /></DataTrigger>
                                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                 <Setter TargetName="StatusDot" Property="Foreground" Value="{DynamicResource SelectionStatusBrush}" />
