@@ -52,6 +52,13 @@ dotnet publish $projectFile `
 
 if ($LASTEXITCODE -ne 0) { throw "A publicação do Splitaria falhou." }
 
+# Sem estes arquivos o app instala, mas não abre.
+foreach ($requiredFile in "Splitaria.exe", "libvlc\win-x64\libvlc.dll", "libvlc\win-x64\libvlccore.dll", "libvlc\win-x64\plugins") {
+    if (-not (Test-Path -LiteralPath (Join-Path $publishDir $requiredFile))) {
+        throw "A publicação está incompleta: falta $requiredFile."
+    }
+}
+
 # O pacote nativo do VLC contém três arquiteturas. O instalador é x64, portanto
 # manter x86 e ARM64 apenas aumentaria o download sem poder ser usado pelo app.
 $unusedVlcArchitectures = @(

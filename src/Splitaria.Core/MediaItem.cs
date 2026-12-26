@@ -42,12 +42,16 @@ public sealed class MediaItem : INotifyPropertyChanged
     public string TypeLabel => Kind == MediaKind.Photo ? "Foto" : "Vídeo";
     public string DateLabel => Date.ToString("dd/MM/yyyy");
     public bool HasDuplicateIssue => DuplicateKind != DuplicateKind.None;
+    /// <summary>Outro arquivo da análise tem o mesmo nome, então este será copiado com um número.</summary>
+    public bool IsRenamed => DuplicateKind == DuplicateKind.None &&
+        !Path.GetFileName(DestinationPath).Equals(Name, StringComparison.OrdinalIgnoreCase);
+    public bool NeedsAttention => HasDuplicateIssue || IsRenamed;
     public string StatusLabel => DuplicateKind switch
     {
         DuplicateKind.InSource => "Duplicado na origem",
         DuplicateKind.IdenticalAtDestination => "Já existe no destino",
         DuplicateKind.NameConflictAtDestination => "Nome já usado no destino",
-        _ => "Pronto para copiar"
+        _ => IsRenamed ? "Será renomeado" : "Pronto para copiar"
     };
 
     public event PropertyChangedEventHandler? PropertyChanged;

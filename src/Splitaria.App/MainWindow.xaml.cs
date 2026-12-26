@@ -253,15 +253,16 @@ public partial class MainWindow : Window
             var result = await _scanner.ScanAsync(new ScanOptions(_sourceFolders.ToArray(),
                 PhotoDestinationTextBox.Text, VideoDestinationTextBox.Text,
                 SubfoldersCheckBox.IsChecked == true, Settings.FolderPattern), progress);
-            foreach (var item in result)
+            foreach (var item in result.Items)
             {
                 item.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(MediaItem.IsSelected)) RefreshSelectionSummary(); };
                 _items.Add(item);
             }
             RefreshSelectionSummary();
-            StatusText.Text = result.Count == 0 ? "Nenhuma foto ou vídeo encontrado" : "Análise concluída — revise a seleção";
-            ProgressBar.Value = result.Count == 0 ? 0 : 100;
+            StatusText.Text = result.Items.Count == 0 ? "Nenhuma foto ou vídeo encontrado" : "Análise concluída — revise a seleção";
+            ProgressBar.Value = result.Items.Count == 0 ? 0 : 100;
             if (_items.Count > 0) FilesGrid.SelectedIndex = 0;
+            ShowIssues("Itens fora da análise", "Não foi possível ler os itens abaixo, e eles não serão copiados:", result.Issues);
         }
         catch (Exception ex)
         {
@@ -303,13 +304,36 @@ public partial class MainWindow : Window
             StatusText.Text = $"Organizando {value.Current}/{value.Total}…";
         });
         var stopwatch = Stopwatch.StartNew();
-        var result = await _organizer.CopyAsync(selected, duplicateAction, progress);
+        OrganizationResult result;
+        try
+        {
+            result = await _organizer.CopyAsync(selected, duplicateAction, progress);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "A organização foi interrompida", MessageBoxButton.OK, MessageBoxImage.Warning);
+            SetBusy(false, "A organização não foi concluída");
+            return;
+        }
         stopwatch.Stop();
         StatusText.Text = $"Concluído: {result.Copied} copiados, {result.Skipped} ignorados, {result.Failed} falhas";
         ProgressBar.Value = 100;
         AnalyzeButton.IsEnabled = true;
         OrganizeButton.IsEnabled = false;
         ShowCompletion(result, stopwatch.Elapsed);
+        ShowIssues("Arquivos não copiados", "Os arquivos abaixo não foram copiados. Os originais continuam na origem:", result.Failures);
+    }
+
+    private void ShowIssues(string title, string introduction, IReadOnlyList<FileIssue> issues)
+    {
+        if (issues.Count == 0) return;
+        const int maximumShown = 8;
+        var lines = issues.Take(maximumShown)
+            .Select(issue => Path.GetDirectoryName(issue.Path) is { } folder
+                ? $"{Path.GetFileName(issue.Path)}: {issue.Reason}\nEm {folder}\n"
+                : $"{issue.Path}: {issue.Reason}\n").ToList();
+        if (issues.Count > maximumShown) lines.Add($"… e mais {issues.Count - maximumShown}.");
+        MessageBox.Show(this, $"{introduction}\n\n{string.Join("\n", lines)}", title, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private void ShowCompletion(OrganizationResult result, TimeSpan elapsed)
@@ -355,10 +379,12 @@ public partial class MainWindow : Window
         SelectedSourceText.Text = $"Origem: {item.SourcePath}";
         SelectedDestinationText.Text = $"Destino: {item.DestinationPath}";
         SelectedDuplicateText.Text = item.HasDuplicateIssue
-            ? $"Atenção: {item.StatusLabel}{(item.DuplicateOf is null ? "" : $" · {item.DuplicateOf}")}" : "Sem duplicidade detectada";
+            ? $"Atenção: {item.StatusLabel}{(item.DuplicateOf is null ? "" : $" · {item.DuplicateOf}")}"
+            : item.IsRenamed ? $"Será copiado como {Path.GetFileName(item.DestinationPath)}, pois outro arquivo tem este nome"
+            : "Sem duplicidade detectada";
         SelectedDuplicateText.SetResourceReference(TextBlock.ForegroundProperty, item.HasDuplicateIssue
             ? item.DuplicateKind == DuplicateKind.IdenticalAtDestination ? "ErrorTextBrush" : "WarningTextBrush"
-            : "SuccessTextBrush");
+            : item.IsRenamed ? "WarningTextBrush" : "SuccessTextBrush");
         LoadPreview(item);
     }
 
@@ -468,12 +494,15 @@ public partial class MainWindow : Window
     {
         var photos = _items.Count(item => item.Kind == MediaKind.Photo);
         var videos = _items.Count - photos;
-        var duplicates = _items.Count(item => item.HasDuplicateIssue);
+        var alerts = _items.Count(item => item.NeedsAttention);
         var selected = _items.Count(item => item.IsSelected);
-        SummaryText.Text = $"{_items.Count} arquivos  •  {photos} fotos  •  {videos} vídeos  •  {duplicates} alertas  •  {selected} selecionados";
+        SummaryText.Text = string.Join("  •  ", CountLabel(_items.Count, "arquivo"), CountLabel(photos, "foto"),
+            CountLabel(videos, "vídeo"), CountLabel(alerts, "alerta"), CountLabel(selected, "selecionado"));
         RefreshSpaceSummary();
         UpdateOrganizeButtonState();
     }
+
+    private static string CountLabel(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
     private void RefreshSpaceSummary()
     {

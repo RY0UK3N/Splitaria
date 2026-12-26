@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Windows.Media.Imaging;
 
@@ -16,49 +15,51 @@ public sealed partial class MediaScanner
         { "01 - Janeiro", "02 - Fevereiro", "03 - Março", "04 - Abril", "05 - Maio", "06 - Junho",
           "07 - Julho", "08 - Agosto", "09 - Setembro", "10 - Outubro", "11 - Novembro", "12 - Dezembro" };
 
-    public Task<IReadOnlyList<MediaItem>> ScanAsync(ScanOptions options, IProgress<int>? progress = null,
-        CancellationToken cancellationToken = default) => Task.Run<IReadOnlyList<MediaItem>>(() =>
+    public Task<ScanResult> ScanAsync(ScanOptions options, IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default) => Task.Run(() =>
     {
         Validate(options);
-        var searchOption = options.IncludeSubfolders ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-        var files = options.SourceFolders.Where(Directory.Exists)
-            .SelectMany(folder => EnumerateSafely(folder, searchOption))
+        var issues = new List<FileIssue>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = options.SourceFolders
+            .SelectMany(folder => EnumerateFiles(folder, options.IncludeSubfolders, visited, issues, cancellationToken))
             .Distinct(StringComparer.OrdinalIgnoreCase).Where(path => TryGetKind(path, out _)).ToArray();
         var result = new List<MediaItem>(files.Length);
         var sourceHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         for (var index = 0; index < files.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var source = files[index];
             TryGetKind(source, out var kind);
-            var (date, dateSource) = ResolveDate(source, kind);
-            var destinationRoot = kind == MediaKind.Photo ? options.PhotoDestination : options.VideoDestination;
-            var destination = BuildDestination(destinationRoot, date, Path.GetFileName(source), options.FolderPattern);
-            var sourceHash = ComputeHash(source);
-            var duplicateKind = DuplicateKind.None;
-            string? duplicateOf = null;
+            try
+            {
+                var sourceHash = FileComparer.ComputeHash(source);
+                var (date, dateSource) = ResolveDate(source, kind);
+                var destinationRoot = kind == MediaKind.Photo ? options.PhotoDestination : options.VideoDestination;
+                var destination = BuildDestination(destinationRoot, date, Path.GetFileName(source), options.FolderPattern);
+                var duplicateKind = DuplicateKind.None;
+                string? duplicateOf = null;
 
-            if (sourceHashes.TryGetValue(sourceHash, out var firstSource))
-            {
-                duplicateKind = DuplicateKind.InSource;
-                duplicateOf = firstSource;
-            }
-            else
-            {
-                sourceHashes[sourceHash] = source;
-                if (File.Exists(destination))
+                if (sourceHashes.TryGetValue(sourceHash, out var firstSource))
                 {
-                    duplicateOf = destination;
-                    duplicateKind = FilesAreEqual(source, destination)
-                        ? DuplicateKind.IdenticalAtDestination : DuplicateKind.NameConflictAtDestination;
+                    duplicateKind = DuplicateKind.InSource;
+                    duplicateOf = firstSource;
                 }
-            }
+                else
+                {
+                    (destination, duplicateKind, duplicateOf) = PlanDestination(source, sourceHash, destination, reserved);
+                    sourceHashes[sourceHash] = source;
+                    reserved.Add(destination);
+                }
 
-            result.Add(new MediaItem(source, kind, date, dateSource, destination, duplicateKind, duplicateOf));
+                result.Add(new MediaItem(source, kind, date, dateSource, destination, duplicateKind, duplicateOf));
+            }
+            catch (Exception ex) when (FileIssue.IsFileError(ex)) { issues.Add(FileIssue.From(source, ex)); }
             progress?.Report((index + 1) * 100 / Math.Max(files.Length, 1));
         }
-        return result;
+        return new ScanResult(result, issues);
     }, cancellationToken);
 
     public static bool TryGetKind(string path, out MediaKind kind)
@@ -96,18 +97,10 @@ public sealed partial class MediaScanner
                 if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out date)) return true;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException) { }
+        // Metadados danificados geram erros variados do Windows; nesse caso a data vem do nome ou da modificação.
+        catch (Exception) { }
         return false;
     }
-
-    private static string ComputeHash(string path)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
-        return Convert.ToHexString(SHA256.HashData(stream));
-    }
-
-    private static bool FilesAreEqual(string first, string second) =>
-        new FileInfo(first).Length == new FileInfo(second).Length && ComputeHash(first) == ComputeHash(second);
 
     private static string BuildDestination(string root, DateTime date, string fileName, FolderPattern pattern)
     {
@@ -126,11 +119,61 @@ public sealed partial class MediaScanner
         };
     }
 
-    private static IEnumerable<string> EnumerateSafely(string folder, SearchOption option)
+    /// <summary>Percorre pasta por pasta, para que um erro em uma delas não esconda o conteúdo das outras.</summary>
+    private static IEnumerable<string> EnumerateFiles(string root, bool includeSubfolders, HashSet<string> visited,
+        List<FileIssue> issues, CancellationToken cancellationToken)
     {
-        try { return Directory.EnumerateFiles(folder, "*", option).ToArray(); }
-        catch (UnauthorizedAccessException) { return []; }
-        catch (IOException) { return []; }
+        var pending = new Queue<DirectoryInfo>();
+        pending.Enqueue(new DirectoryInfo(root));
+        while (pending.TryDequeue(out var folder))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string[] files;
+            try
+            {
+                // Resolver atalhos de pasta evita voltas infinitas e leituras repetidas.
+                var realPath = folder.LinkTarget is null ? folder.FullName : folder.ResolveLinkTarget(true)?.FullName ?? folder.FullName;
+                if (!visited.Add(Path.TrimEndingDirectorySeparator(realPath))) continue;
+                files = Directory.GetFiles(folder.FullName);
+                if (includeSubfolders)
+                    foreach (var child in folder.GetDirectories()) pending.Enqueue(child);
+            }
+            catch (Exception ex) when (FileIssue.IsFileError(ex))
+            {
+                if (!IsSystemFolder(folder)) issues.Add(FileIssue.From(folder.FullName, ex));
+                continue;
+            }
+            foreach (var file in files) yield return file;
+        }
+    }
+
+    // Pastas internas do Windows, como "System Volume Information", são sempre bloqueadas e não têm fotos do usuário.
+    private static bool IsSystemFolder(DirectoryInfo folder)
+    {
+        try { return folder.Parent is not null && folder.Exists && folder.Attributes.HasFlag(FileAttributes.System); }
+        catch (Exception ex) when (FileIssue.IsFileError(ex)) { return false; }
+    }
+
+    /// <summary>Define o destino sem que dois arquivos diferentes disputem o mesmo nome.</summary>
+    private static (string Destination, DuplicateKind Kind, string? DuplicateOf) PlanDestination(
+        string source, string sourceHash, string preferred, HashSet<string> reserved)
+    {
+        for (var index = 1; ; index++)
+        {
+            var candidate = FileComparer.NumberedName(preferred, index);
+            if (File.Exists(candidate))
+            {
+                if (FileComparer.IsSameContent(source, sourceHash, candidate))
+                    return (candidate, DuplicateKind.IdenticalAtDestination, candidate);
+            }
+            else if (!reserved.Contains(candidate))
+            {
+                // Se outro item da análise já usa o nome, este recebe um número; se é um arquivo antigo, o usuário decide.
+                return index == 1 || reserved.Contains(preferred)
+                    ? (candidate, DuplicateKind.None, null)
+                    : (preferred, DuplicateKind.NameConflictAtDestination, preferred);
+            }
+        }
     }
 
     private static void Validate(ScanOptions options)

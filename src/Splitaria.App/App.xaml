@@ -27,7 +27,7 @@
         <SolidColorBrush x:Key="ViewingBackgroundBrush" Color="#EDF9FC" />
         <SolidColorBrush x:Key="SelectionStatusBrush" Color="#246B3A" />
         <SolidColorBrush x:Key="SuccessTextBrush" Color="#367A4C" />
-        <SolidColorBrush x:Key="WarningTextBrush" Color="#9A5B20" />
+        <SolidColorBrush x:Key="WarningTextBrush" Color="#8F5319" />
         <SolidColorBrush x:Key="ErrorTextBrush" Color="#A14343" />
         <SolidColorBrush x:Key="ScrollThumbBrush" Color="#B8B8C3" />
         <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#8D8D9A" />
