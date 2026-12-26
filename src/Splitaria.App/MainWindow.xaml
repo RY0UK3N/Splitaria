@@ -79,6 +79,14 @@
                             <ListBox Grid.Row="1" x:Name="SourceFoldersList" MinHeight="76" BorderThickness="0" Background="{DynamicResource ControlBackgroundBrush}"
                                      Padding="5" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <!-- O modelo padrão pinta a lista de branco quando ela é desativada. -->
+                                <ListBox.Template>
+                                    <ControlTemplate TargetType="ListBox">
+                                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                            <ScrollViewer Focusable="False"><ItemsPresenter /></ScrollViewer>
+                                        </Border>
+                                    </ControlTemplate>
+                                </ListBox.Template>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid>
@@ -231,7 +239,7 @@
                                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                                 BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
                                             <DockPanel LastChildFill="True">
-                                                <TextBlock x:Name="SortGlyph" DockPanel.Dock="Right" Text="↕" Foreground="#AAAAB3" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="SortGlyph" DockPanel.Dock="Right" Text="↕" Foreground="#AAAAB3" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center" />
                                                 <ContentPresenter VerticalAlignment="Center" />
                                             </DockPanel>
                                         </Border>
@@ -275,7 +283,7 @@
                             </Style>
                         </DataGrid.CellStyle>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="10" CanUserSort="False" IsReadOnly="True">
+                            <DataGridTemplateColumn Width="10" MinWidth="10" CanUserSort="False" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellStyle>
                                     <Style TargetType="DataGridCell">
                                         <Setter Property="Padding" Value="0" />
@@ -301,13 +309,13 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Width="48" CanUserSort="False">
+                            <DataGridTemplateColumn Width="48" MinWidth="48" CanUserSort="False">
                                 <DataGridTemplateColumn.Header>
                                     <CheckBox ToolTip="Selecionar ou desmarcar todos" Click="HeaderSelectAll_Click" />
                                 </DataGridTemplateColumn.Header>
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="ARQUIVO" Binding="{Binding Name}" SortMemberPath="Name" Width="*" MinWidth="190" IsReadOnly="True">
+                            <DataGridTextColumn Header="ARQUIVO" Binding="{Binding Name}" SortMemberPath="Name" Width="*" MinWidth="130" IsReadOnly="True">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -316,13 +324,13 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="TIPO" Binding="{Binding TypeLabel}" SortMemberPath="TypeLabel" Width="70" IsReadOnly="True"
+                            <DataGridTextColumn Header="TIPO" Binding="{Binding TypeLabel}" SortMemberPath="TypeLabel" Width="74" MinWidth="74" IsReadOnly="True"
                                                 ElementStyle="{StaticResource GridTextStyle}" />
-                            <DataGridTextColumn Header="DATA" Binding="{Binding DateLabel}" SortMemberPath="Date" Width="92" IsReadOnly="True"
+                            <DataGridTextColumn Header="DATA" Binding="{Binding DateLabel}" SortMemberPath="Date" Width="92" MinWidth="92" IsReadOnly="True"
                                                 ElementStyle="{StaticResource GridTextStyle}" />
-                            <DataGridTextColumn Header="DATA OBTIDA DE" Binding="{Binding DateSource}" SortMemberPath="DateSource" Width="145" IsReadOnly="True"
+                            <DataGridTextColumn Header="DATA OBTIDA DE" Binding="{Binding DateSource}" SortMemberPath="DateSource" Width="138" MinWidth="138" IsReadOnly="True"
                                                 ElementStyle="{StaticResource GridTextStyle}" />
-                            <DataGridTemplateColumn Header="SITUAÇÃO" SortMemberPath="StatusLabel" Width="170" IsReadOnly="True">
+                            <DataGridTemplateColumn Header="SITUAÇÃO" SortMemberPath="StatusLabel" Width="170" MinWidth="170" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
