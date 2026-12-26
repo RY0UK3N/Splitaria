@@ -15,6 +15,10 @@ public sealed class AppSettings
     public AppTheme Theme { get; set; } = AppTheme.System;
     public bool AutoPlayVideoPreview { get; set; } = true;
     public FolderPattern FolderPattern { get; set; } = FolderPattern.YearAndNamedMonth;
+    public List<string> SourceFolders { get; set; } = [];
+    public bool IncludeSubfolders { get; set; } = true;
+    public string? PhotoDestination { get; set; }
+    public string? VideoDestination { get; set; }
     public bool HasWindowPlacement { get; set; }
     public double WindowWidth { get; set; } = 1040;
     public double WindowHeight { get; set; } = 680;

@@ -1,8 +1,13 @@
 using Splitaria.Core;
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
 
 var failures = new List<string>();
+// O app é usado no Windows em português, em que 10/05 significa 10 de maio.
+CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
 
 Check("Reconhece foto", MediaScanner.TryGetKind("foto.JPG", out var photo) && photo == MediaKind.Photo);
 Check("Reconhece vídeo", MediaScanner.TryGetKind("video.mp4", out var video) && video == MediaKind.Video);
@@ -77,6 +82,8 @@ try
     await TestUnreadableItemsAsync(scanner);
     await TestSameLengthAsync(scanner);
     await TestCancellationAsync(scanner, organizer);
+    await TestEmbeddedDatesAsync();
+    await TestChangeDateAsync(scanner, organizer);
 }
 finally
 {
@@ -248,6 +255,85 @@ async Task TestCancellationAsync(MediaScanner scanner, MediaOrganizer organizer)
 
     var rest = await organizer.CopyAsync((await scanner.ScanAsync(options)).Items, DuplicateAction.Skip);
     Check("Continua de onde parou", !rest.WasCanceled && rest.Copied == 3 && ReadAll(output).Count() == 5);
+}
+
+async Task TestEmbeddedDatesAsync()
+{
+    var root = Path.Combine(testRoot, "dates");
+    Directory.CreateDirectory(root);
+    // JPEG de 8x8 com data de captura em 10/05/2019 14:30.
+    var photo = Path.Combine(root, "foto.jpg");
+    await File.WriteAllBytesAsync(photo, Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/4QBIRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAZADAAIAAAAUAAAALAAAAAAyMDE5OjA1OjEwIDE0OjMwOjAwAP/bAEMAEAsMDgwKEA4NDhIREBMYKBoYFhYYMSMlHSg6Mz08OTM4N0BIXE5ARFdFNzhQbVFXX2JnaGc+TXF5cGR4XGVnY//bAEMBERISGBUYLxoaL2NCOEJjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY//AABEIAAgACAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AKVFFFe8Zn//2Q=="));
+    Check("Não troca dia e mês da data de captura",
+        MediaScanner.ResolveDate(photo, MediaKind.Photo) == (new DateTime(2019, 5, 10, 14, 30, 0), DateSources.Capture));
+
+    var recorded = new DateTime(2018, 7, 9, 15, 0, 0, DateTimeKind.Utc);
+    var plain = await WriteVideoAsync("MVI_0001.mp4", MovieHeader(recorded));
+    Check("Lê a data de gravação do vídeo",
+        MediaScanner.ResolveDate(plain, MediaKind.Video) == (recorded.ToLocalTime(), DateSources.Recording));
+    var named = await WriteVideoAsync("VID-20170304-WA0001.mp4", MovieHeader(recorded));
+    Check("Prefere a data do nome à data regravada do vídeo",
+        MediaScanner.ResolveDate(named, MediaKind.Video) == (new DateTime(2017, 3, 4), DateSources.FileName));
+    var apple = await WriteVideoAsync("IMG_20170304.mov", MovieHeader(recorded), AppleMetadata("2016-02-03T23:30:00-0300"));
+    Check("Usa o horário local gravado pelo iPhone",
+        MediaScanner.ResolveDate(apple, MediaKind.Video) == (new DateTime(2016, 2, 3, 23, 30, 0), DateSources.Recording));
+
+    var empty = await WriteVideoAsync("sem-data.mp4", MovieHeader(null));
+    Check("Ignora data vazia no vídeo", MediaScanner.ResolveDate(empty, MediaKind.Video).Source == DateSources.Modified);
+    var broken = Path.Combine(root, "quebrado.mp4");
+    await File.WriteAllBytesAsync(broken, [0, 0, 0, 200, .. "moov"u8, 0, 0, 0, 1, .. "mvhd"u8]);
+    Check("Aceita vídeo danificado", MediaScanner.ResolveDate(broken, MediaKind.Video).Source == DateSources.Modified);
+
+    async Task<string> WriteVideoAsync(string name, params byte[][] movieContent)
+    {
+        var path = Path.Combine(root, name);
+        await File.WriteAllBytesAsync(path, [.. Box("ftyp", "isom"u8.ToArray()), .. Box("mdat", new byte[5000]), .. Box("moov", [.. movieContent.SelectMany(part => part)])]);
+        return path;
+    }
+
+    static byte[] Box(string type, byte[] content) => [.. Number(content.Length + 8), .. Encoding.Latin1.GetBytes(type), .. content];
+
+    static byte[] Number(long value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, (uint)value);
+        return bytes;
+    }
+
+    static byte[] MovieHeader(DateTime? date) => Box("mvhd",
+        [0, 0, 0, 0, .. Number(date is { } value ? (long)(value - new DateTime(1904, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds : 0), .. new byte[92]]);
+
+    static byte[] AppleMetadata(string date)
+    {
+        var maker = Encoding.UTF8.GetBytes("com.apple.quicktime.make");
+        var creation = Encoding.UTF8.GetBytes("com.apple.quicktime.creationdate");
+        byte[] keys = [0, 0, 0, 0, .. Number(2), .. Box("mdta", maker), .. Box("mdta", creation)];
+        byte[] data = Box("data", [.. Number(1), .. Number(0), .. Encoding.UTF8.GetBytes(date)]);
+        byte[] values = [.. Number(data.Length + 8), .. Number(2), .. data];
+        return Box("meta", [.. Box("hdlr", new byte[25]), .. Box("keys", keys), .. Box("ilst", values)]);
+    }
+}
+
+async Task TestChangeDateAsync(MediaScanner scanner, MediaOrganizer organizer)
+{
+    var root = Path.Combine(testRoot, "change-date");
+    var output = Path.Combine(root, "output");
+    await WriteAsync(Path.Combine(root, "in", "a", "scan.jpg"), "foto A", new DateTime(2026, 5, 10));
+    await WriteAsync(Path.Combine(root, "in", "b", "scan.jpg"), "foto B", new DateTime(2026, 6, 10));
+    await WriteAsync(Path.Combine(root, "in", "c", "outra.jpg"), "foto C", new DateTime(2026, 6, 10));
+    await WriteAsync(Path.Combine(output, "1998", "12 - Dezembro", "outra.jpg"), "foto C", new DateTime(1998, 12, 25));
+    var options = new ScanOptions([Path.Combine(root, "in")], output, output);
+    var items = (await scanner.ScanAsync(options)).Items;
+
+    await scanner.ChangeDateAsync(items, items, new DateTime(1998, 12, 25), options);
+    Check("Corrige a data e a pasta de destino", items.All(item => item.Date.Date == new DateTime(1998, 12, 25) &&
+        item.DateSource == DateSources.Manual && item.DestinationPath.Contains(Path.Combine("1998", "12 - Dezembro"))));
+    Check("Evita nomes repetidos após a correção", items.Select(item => item.DestinationPath).Distinct().Count() == 3 &&
+        items.Count(item => item.IsRenamed) == 1);
+    Check("Reconhece arquivo já copiado após a correção", items[2] is { DuplicateKind: DuplicateKind.IdenticalAtDestination, IsSelected: false });
+    var result = await organizer.CopyAsync(items, DuplicateAction.Skip);
+    Check("Copia com a data corrigida", result.Copied == 2 && ReadAll(Path.Combine(output, "1998")).Count() == 3);
+    Check("Não altera o original", File.GetLastWriteTime(Path.Combine(root, "in", "a", "scan.jpg")) == new DateTime(2026, 5, 10));
 }
 
 static async Task WriteAsync(string path, string content, DateTime modified)

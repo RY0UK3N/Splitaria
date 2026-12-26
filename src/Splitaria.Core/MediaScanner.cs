@@ -123,13 +123,17 @@ public sealed partial class MediaScanner
 
     public static (DateTime Date, string Source) ResolveDate(string path, MediaKind kind)
     {
-        if (kind == MediaKind.Photo && TryReadPhotoTakenDate(path, out var captured)) return (captured, "Data de captura");
+        if (kind == MediaKind.Photo && TryReadPhotoTakenDate(path, out var captured)) return (captured, DateSources.Capture);
+        var video = kind == MediaKind.Video ? VideoDateReader.Read(path) : default;
+        if (video.Capture is { } recorded) return (recorded, DateSources.Recording);
         var match = DateInNameRegex().Match(Path.GetFileNameWithoutExtension(path));
         if (match.Success && DateTime.TryParseExact(
             $"{match.Groups["year"].Value}-{match.Groups["month"].Value}-{match.Groups["day"].Value}",
             "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-            return (parsed, "Nome do arquivo");
-        return (File.GetLastWriteTime(path), "Data de modificação");
+            return (parsed, DateSources.FileName);
+        // Abaixo do nome: aplicativos de mensagem e conversores regravam esta data.
+        if (video.Encoded is { } encoded) return (encoded, DateSources.Recording);
+        return (File.GetLastWriteTime(path), DateSources.Modified);
     }
 
     private static bool TryReadPhotoTakenDate(string path, out DateTime date)
@@ -140,17 +144,66 @@ public sealed partial class MediaScanner
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
             if (decoder.Frames.FirstOrDefault()?.Metadata is not BitmapMetadata metadata) return false;
-            var candidates = new object?[] { metadata.DateTaken, metadata.GetQuery("/app1/ifd/exif/{uint=36867}"), metadata.GetQuery("/app1/ifd/exif/{uint=36868}") };
-            foreach (var text in candidates.Select(value => value?.ToString()).Where(value => !string.IsNullOrWhiteSpace(value)))
+            // Data original e, na falta dela, a de digitalização; primeiro como JPEG, depois como TIFF.
+            string[] queries = ["/app1/ifd/exif/{uint=36867}", "/app1/ifd/exif/{uint=36868}", "/ifd/exif/{uint=36867}", "/ifd/exif/{uint=36868}"];
+            foreach (var query in queries)
+                if (ReadMetadata(metadata, query) is string text && DateTime.TryParseExact(text.Trim('\0', ' '),
+                    ["yyyy:MM:dd HH:mm:ss", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm:ss"],
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out date)) return true;
+            // Lê o valor binário: a propriedade DateTaken devolve um texto no idioma do Windows, em que 10/05 pode virar 5 de outubro.
+            if (ReadMetadata(metadata, "System.Photo.DateTaken") is System.Runtime.InteropServices.ComTypes.FILETIME time)
             {
-                foreach (var format in new[] { "yyyy:MM:dd HH:mm:ss", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm:ss" })
-                    if (DateTime.TryParseExact(text, format, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out date)) return true;
-                if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out date)) return true;
+                date = DateTime.FromFileTime(((long)time.dwHighDateTime << 32) | (uint)time.dwLowDateTime);
+                return true;
             }
         }
         // Metadados danificados geram erros variados do Windows; nesse caso a data vem do nome ou da modificação.
         catch (Exception) { }
         return false;
+    }
+
+    private static object? ReadMetadata(BitmapMetadata metadata, string query)
+    {
+        // Cada formato de imagem recusa as consultas dos outros com um erro.
+        try { return metadata.GetQuery(query); }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>
+    /// Troca a data usada na organização e recalcula os destinos. Os arquivos originais não são alterados.
+    /// </summary>
+    public async Task ChangeDateAsync(IReadOnlyCollection<MediaItem> allItems, IReadOnlyCollection<MediaItem> changedItems,
+        DateTime day, ScanOptions options)
+    {
+        // Só altera os itens depois que todos os cálculos deram certo.
+        foreach (var plan in await Task.Run(() => PlanDateChange(allItems, changedItems, day, options)))
+            plan.Item.Reschedule(plan.Date, plan.Destination, plan.Kind, plan.DuplicateOf);
+    }
+
+    private sealed record DatePlan(MediaItem Item, DateTime Date, string Destination, DuplicateKind Kind, string? DuplicateOf);
+
+    private static List<DatePlan> PlanDateChange(IReadOnlyCollection<MediaItem> allItems, IReadOnlyCollection<MediaItem> changedItems,
+        DateTime day, ScanOptions options)
+    {
+        var changed = changedItems.ToHashSet();
+        var reserved = allItems.Where(item => !changed.Contains(item) && item.DuplicateKind != DuplicateKind.InSource)
+            .Select(item => item.DestinationPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var plans = new List<DatePlan>();
+        foreach (var item in changedItems)
+        {
+            var date = day.Date + item.Date.TimeOfDay;
+            var root = item.Kind == MediaKind.Photo ? options.PhotoDestination : options.VideoDestination;
+            var destination = BuildDestination(root, date, item.Name, options.FolderPattern);
+            if (item.DuplicateKind == DuplicateKind.InSource)
+            {
+                plans.Add(new DatePlan(item, date, destination, DuplicateKind.InSource, item.DuplicateOf));
+                continue;
+            }
+            var plan = PlanDestination(item.SourcePath, destination, reserved, CancellationToken.None);
+            reserved.Add(plan.Destination);
+            plans.Add(new DatePlan(item, date, plan.Destination, plan.Kind, plan.DuplicateOf));
+        }
+        return plans;
     }
 
     private static string BuildDestination(string root, DateTime date, string fileName, FolderPattern pattern)

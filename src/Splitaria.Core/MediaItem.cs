@@ -29,11 +29,11 @@ public sealed class MediaItem : INotifyPropertyChanged
     public string SourcePath { get; }
     public MediaKind Kind { get; }
     public long Length { get; }
-    public DateTime Date { get; }
-    public string DateSource { get; }
-    public string DestinationPath { get; }
-    public DuplicateKind DuplicateKind { get; }
-    public string? DuplicateOf { get; }
+    public DateTime Date { get; private set; }
+    public string DateSource { get; private set; }
+    public string DestinationPath { get; private set; }
+    public DuplicateKind DuplicateKind { get; private set; }
+    public string? DuplicateOf { get; private set; }
     public bool IsSelected
     {
         get => _isSelected;
@@ -55,6 +55,19 @@ public sealed class MediaItem : INotifyPropertyChanged
         DuplicateKind.NameConflictAtDestination => "Nome já usado no destino",
         _ => IsRenamed ? "Será renomeado" : "Pronto para copiar"
     };
+
+    internal void Reschedule(DateTime date, string destinationPath, DuplicateKind duplicateKind, string? duplicateOf)
+    {
+        // Quem deixa de ser cópia volta a ser marcado; quem passa a ser, é desmarcado. No resto, vale a escolha do usuário.
+        if (duplicateKind == DuplicateKind.IdenticalAtDestination) _isSelected = false;
+        else if (DuplicateKind == DuplicateKind.IdenticalAtDestination) _isSelected = true;
+        Date = date;
+        DateSource = DateSources.Manual;
+        DestinationPath = destinationPath;
+        DuplicateKind = duplicateKind;
+        DuplicateOf = duplicateOf;
+        OnPropertyChanged(string.Empty);
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>

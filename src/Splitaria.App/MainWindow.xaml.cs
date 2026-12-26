@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
@@ -31,6 +32,9 @@ public partial class MainWindow : Window
     private bool _summaryRefreshPending;
     private CancellationTokenSource? _operation;
     private bool _closeAfterOperation;
+    private MediaFilterKind _filterKind;
+    private string _search = "";
+    private ICollectionView ItemsView => CollectionViewSource.GetDefaultView(_items);
     private bool IsBusy => _operation is not null;
     private AppSettings Settings => ((App)Application.Current).Settings;
 
@@ -46,7 +50,9 @@ public partial class MainWindow : Window
         var version = Assembly.GetExecutingAssembly().GetName().Version ?? new Version();
         TopVersionText.Text = version.ToString(3);
         BrandMenuButton.ToolTip = "Abrir menu do Splitaria";
+        ItemsView.Filter = item => MediaFilter.Matches((MediaItem)item, _filterKind, _search);
         SetDefaultDestinations();
+        RestoreFolders();
         RestoreWindowPlacement();
     }
 
@@ -251,15 +257,14 @@ public partial class MainWindow : Window
         HideCompletion();
         var cancellationToken = BeginOperation("Analisando datas e duplicados…");
         _items.Clear();
+        ResetFilter();
         try
         {
             var progress = new Progress<int>(value => { if (IsBusy) ProgressBar.Value = value; });
-            var result = await _scanner.ScanAsync(new ScanOptions(_sourceFolders.ToArray(),
-                PhotoDestinationTextBox.Text, VideoDestinationTextBox.Text,
-                SubfoldersCheckBox.IsChecked == true, Settings.FolderPattern), progress, cancellationToken);
+            var result = await _scanner.ScanAsync(CurrentOptions(), progress, cancellationToken);
             foreach (var item in result.Items)
             {
-                item.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(MediaItem.IsSelected)) ScheduleSummaryRefresh(); };
+                item.PropertyChanged += (_, args) => { if (args.PropertyName is nameof(MediaItem.IsSelected) or "") ScheduleSummaryRefresh(); };
             }
             _items.AddRange(result.Items);
             RefreshSelectionSummary();
@@ -283,6 +288,64 @@ public partial class MainWindow : Window
         {
             EndOperation();
         }
+    }
+
+    private ScanOptions CurrentOptions() => new(_sourceFolders.ToArray(), PhotoDestinationTextBox.Text,
+        VideoDestinationTextBox.Text, SubfoldersCheckBox.IsChecked == true, Settings.FolderPattern);
+
+    private async void EditDate_Click(object sender, RoutedEventArgs e)
+    {
+        var items = FilesGrid.SelectedItems.OfType<MediaItem>().ToArray();
+        if (IsBusy || items.Length == 0) return;
+        var dialog = new DateEditWindow(items.Length, items[0].Name, items[0].Date) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+
+        SetInputsEnabled(false);
+        EditDateButton.IsEnabled = OrganizeButton.IsEnabled = false;
+        StatusText.Text = "Recalculando os destinos…";
+        try
+        {
+            await _scanner.ChangeDateAsync(_items, items, dialog.SelectedDate, CurrentOptions());
+            ItemsView.Refresh();
+            StatusText.Text = items.Length == 1 ? "Data corrigida em 1 arquivo" : $"Data corrigida em {items.Length} arquivos";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Não foi possível corrigir a data", MessageBoxButton.OK, MessageBoxImage.Warning);
+            StatusText.Text = "A data não foi corrigida";
+        }
+        finally
+        {
+            SetInputsEnabled(true);
+            RefreshSelectionSummary();
+            ShowDetails();
+        }
+    }
+
+    private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        SearchPlaceholder.Visibility = SearchTextBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _search = SearchTextBox.Text.Trim();
+        ApplyFilter();
+    }
+
+    private void FilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (FilterCombo.SelectedItem is ComboBoxItem { Tag: string tag } && Enum.TryParse<MediaFilterKind>(tag, out var kind)) _filterKind = kind;
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        if (!IsInitialized) return;
+        ItemsView.Refresh();
+        RefreshSelectionSummary();
+    }
+
+    private void ResetFilter()
+    {
+        SearchTextBox.Text = "";
+        FilterCombo.SelectedIndex = 0;
     }
 
     private async void Organize_Click(object sender, RoutedEventArgs e)
@@ -390,9 +453,20 @@ public partial class MainWindow : Window
 
     private void FilesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (FilesGrid.SelectedItem is not MediaItem item) { ClearPreview(); return; }
+        ShowDetails();
+        if (FilesGrid.SelectedItem is not MediaItem item) ClearPreview();
+        else if (item.SourcePath != _currentPreviewPath) LoadPreview(item);
+    }
+
+    private void ShowDetails()
+    {
+        var count = FilesGrid.SelectedItems.Count;
+        EditDateButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        EditDateButton.IsEnabled = !IsBusy;
+        EditDateButton.Content = count > 1 ? $"Corrigir data ({count})" : "Corrigir data";
+        if (FilesGrid.SelectedItem is not MediaItem item) return;
         SelectedNameText.Text = item.Name;
-        SelectedDateText.Text = $"Data usada: {item.DateLabel} · {item.DateSource}";
+        SelectedDateText.Text = $"{item.DateLabel} · {item.DateSource}";
         SelectedSourceText.Text = $"Origem: {item.SourcePath}";
         SelectedDestinationText.Text = $"Destino: {item.DestinationPath}";
         SelectedDuplicateText.Text = item.HasDuplicateIssue
@@ -402,7 +476,6 @@ public partial class MainWindow : Window
         SelectedDuplicateText.SetResourceReference(TextBlock.ForegroundProperty, item.HasDuplicateIssue
             ? item.DuplicateKind == DuplicateKind.IdenticalAtDestination ? "ErrorTextBrush" : "WarningTextBrush"
             : item.IsRenamed ? "WarningTextBrush" : "SuccessTextBrush");
-        LoadPreview(item);
     }
 
     private void Preview_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -487,22 +560,11 @@ public partial class MainWindow : Window
         PreviewPlaceholder.Visibility = Visibility.Visible;
     }
 
-    private void SelectAll_Click(object sender, RoutedEventArgs e)
-    {
-        foreach (var item in _items) item.IsSelected = true;
-        RefreshSelectionSummary();
-    }
-
-    private void ClearSelection_Click(object sender, RoutedEventArgs e)
-    {
-        foreach (var item in _items) item.IsSelected = false;
-        RefreshSelectionSummary();
-    }
-
     private void HeaderSelectAll_Click(object sender, RoutedEventArgs e)
     {
         var select = sender is CheckBox { IsChecked: true };
-        foreach (var item in _items) item.IsSelected = select;
+        // Com um filtro ativo, só muda o que está à vista.
+        foreach (var item in ItemsView.Cast<MediaItem>().ToArray()) item.IsSelected = select;
         RefreshSelectionSummary();
         e.Handled = true;
     }
@@ -527,6 +589,11 @@ public partial class MainWindow : Window
         var selected = _items.Count(item => item.IsSelected);
         SummaryText.Text = string.Join("  •  ", CountLabel(_items.Count, "arquivo"), CountLabel(photos, "foto"),
             CountLabel(videos, "vídeo"), CountLabel(alerts, "alerta"), CountLabel(selected, "selecionado"));
+        // O número lembra que itens marcados e escondidos pelo filtro também serão copiados.
+        OrganizeButtonText.Text = selected > 0 ? $"Organizar {CountLabel(selected, "selecionado")}" : "Organizar selecionados";
+        FilterPanel.Visibility = _items.Count > 0 ? Visibility.Visible : Visibility.Hidden;
+        var shown = FilesGrid.Items.Count;
+        if (shown < _items.Count) SummaryText.Text = $"Mostrando {shown} de {SummaryText.Text}";
         RefreshSpaceSummary();
         UpdateOrganizeButtonState();
     }
@@ -612,10 +679,13 @@ public partial class MainWindow : Window
 
     private bool ValidateFolders()
     {
-        if (_sourceFolders.Count == 0 || _sourceFolders.Any(folder => !Directory.Exists(folder)))
-            return Warn("Adicione ao menos uma pasta de origem válida.");
+        if (_sourceFolders.Count == 0) return Warn("Adicione ao menos uma pasta de origem.");
+        if (_sourceFolders.FirstOrDefault(folder => !Directory.Exists(folder)) is { } missingSource)
+            return Warn($"Esta pasta de origem não está disponível:\n{missingSource}\n\nConecte o disco ou remova a pasta da lista.");
         if (string.IsNullOrWhiteSpace(PhotoDestinationTextBox.Text) || string.IsNullOrWhiteSpace(VideoDestinationTextBox.Text))
             return Warn("Escolha os destinos de fotos e vídeos.");
+        if (new[] { PhotoDestinationTextBox.Text, VideoDestinationTextBox.Text }.FirstOrDefault(folder => !Directory.Exists(folder)) is { } missingDestination)
+            return Warn($"Esta pasta de destino não está disponível:\n{missingDestination}\n\nConecte o disco ou escolha outra pasta.");
         if (_sourceFolders.Any(source => IsSameOrSubfolder(PhotoDestinationTextBox.Text, source) ||
                                          IsSameOrSubfolder(VideoDestinationTextBox.Text, source)))
             return Warn("Os destinos não podem ficar dentro da pasta de origem.");
@@ -647,13 +717,35 @@ public partial class MainWindow : Window
         VideoDestinationTextBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
     }
 
+    /// <summary>
+    /// Recupera as pastas da última vez. As indisponíveis, como as de um HD desligado, continuam na tela:
+    /// trocá-las sozinho poderia levar as cópias para o lugar errado.
+    /// </summary>
+    private void RestoreFolders()
+    {
+        SubfoldersCheckBox.IsChecked = Settings.IncludeSubfolders;
+        foreach (var folder in Settings.SourceFolders) _sourceFolders.Add(folder);
+        if (!string.IsNullOrWhiteSpace(Settings.PhotoDestination)) PhotoDestinationTextBox.Text = Settings.PhotoDestination;
+        if (!string.IsNullOrWhiteSpace(Settings.VideoDestination)) VideoDestinationTextBox.Text = Settings.VideoDestination;
+
+        var unavailable = _sourceFolders.Append(PhotoDestinationTextBox.Text).Append(VideoDestinationTextBox.Text)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Where(folder => !Directory.Exists(folder)).ToArray();
+        if (unavailable.Length == 0) return;
+        StatusText.Text = unavailable.Length == 1 ? "1 pasta não está disponível" : $"{unavailable.Length} pastas não estão disponíveis";
+        StatusText.ToolTip = string.Join(Environment.NewLine, unavailable);
+    }
+
     private void InvalidateAnalysis()
     {
         HideCompletion();
+        ResetFilter();
+        FilterPanel.Visibility = Visibility.Hidden;
         _hasEnoughSpace = true;
         _items.Clear(); OrganizeButton.IsEnabled = false;
+        OrganizeButtonText.Text = "Organizar selecionados";
         SummaryText.Text = "Escolha as pastas e analise para montar a prévia.";
         StatusText.Text = "Pronto para analisar";
+        StatusText.ToolTip = null;
         SpaceStatusText.Text = "O espaço necessário será calculado após a análise.";
         SpaceStatusText.ToolTip = null;
         SpaceStatusText.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
@@ -674,8 +766,7 @@ public partial class MainWindow : Window
     private CancellationToken BeginOperation(string status)
     {
         _operation = new CancellationTokenSource();
-        SetupPanel.IsEnabled = false;
-        BrandMenuButton.IsEnabled = false;
+        SetInputsEnabled(false);
         OrganizeButton.Visibility = Visibility.Collapsed;
         CancelButton.Visibility = Visibility.Visible;
         CancelButton.IsEnabled = true;
@@ -688,12 +779,16 @@ public partial class MainWindow : Window
     {
         _operation?.Dispose();
         _operation = null;
-        SetupPanel.IsEnabled = true;
-        BrandMenuButton.IsEnabled = true;
+        SetInputsEnabled(true);
         CancelButton.Visibility = Visibility.Collapsed;
         OrganizeButton.Visibility = Visibility.Visible;
         UpdateOrganizeButtonState();
         if (_closeAfterOperation) Dispatcher.BeginInvoke(Close);
+    }
+
+    private void SetInputsEnabled(bool enabled)
+    {
+        SetupPanel.IsEnabled = BrandMenuButton.IsEnabled = EditDateButton.IsEnabled = enabled;
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => CancelOperation();
@@ -730,6 +825,10 @@ public partial class MainWindow : Window
         var bounds = WindowState == WindowState.Normal
             ? new Rect(Left, Top, ActualWidth, ActualHeight)
             : RestoreBounds;
+        Settings.SourceFolders = [.. _sourceFolders];
+        Settings.IncludeSubfolders = SubfoldersCheckBox.IsChecked == true;
+        Settings.PhotoDestination = PhotoDestinationTextBox.Text;
+        Settings.VideoDestination = VideoDestinationTextBox.Text;
         Settings.HasWindowPlacement = true;
         Settings.WindowWidth = Math.Max(MinWidth, bounds.Width);
         Settings.WindowHeight = Math.Max(MinHeight, bounds.Height);
