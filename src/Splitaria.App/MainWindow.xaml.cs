@@ -327,8 +327,11 @@ public partial class MainWindow : Window
     private void ShowIssues(string title, string introduction, IReadOnlyList<FileIssue> issues)
     {
         if (issues.Count == 0) return;
-        const int maximumShown = 12;
-        var lines = issues.Take(maximumShown).Select(issue => $"• {issue.Path} ({issue.Reason})").ToList();
+        const int maximumShown = 8;
+        var lines = issues.Take(maximumShown)
+            .Select(issue => Path.GetDirectoryName(issue.Path) is { } folder
+                ? $"{Path.GetFileName(issue.Path)}: {issue.Reason}\nEm {folder}\n"
+                : $"{issue.Path}: {issue.Reason}\n").ToList();
         if (issues.Count > maximumShown) lines.Add($"… e mais {issues.Count - maximumShown}.");
         MessageBox.Show(this, $"{introduction}\n\n{string.Join("\n", lines)}", title, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
@@ -377,7 +380,7 @@ public partial class MainWindow : Window
         SelectedDestinationText.Text = $"Destino: {item.DestinationPath}";
         SelectedDuplicateText.Text = item.HasDuplicateIssue
             ? $"Atenção: {item.StatusLabel}{(item.DuplicateOf is null ? "" : $" · {item.DuplicateOf}")}"
-            : item.IsRenamed ? $"Outro arquivo tem este nome. Será copiado como {Path.GetFileName(item.DestinationPath)}"
+            : item.IsRenamed ? $"Será copiado como {Path.GetFileName(item.DestinationPath)}, pois outro arquivo tem este nome"
             : "Sem duplicidade detectada";
         SelectedDuplicateText.SetResourceReference(TextBlock.ForegroundProperty, item.HasDuplicateIssue
             ? item.DuplicateKind == DuplicateKind.IdenticalAtDestination ? "ErrorTextBrush" : "WarningTextBrush"
@@ -493,10 +496,13 @@ public partial class MainWindow : Window
         var videos = _items.Count - photos;
         var alerts = _items.Count(item => item.NeedsAttention);
         var selected = _items.Count(item => item.IsSelected);
-        SummaryText.Text = $"{_items.Count} arquivos  •  {photos} fotos  •  {videos} vídeos  •  {alerts} alertas  •  {selected} selecionados";
+        SummaryText.Text = string.Join("  •  ", CountLabel(_items.Count, "arquivo"), CountLabel(photos, "foto"),
+            CountLabel(videos, "vídeo"), CountLabel(alerts, "alerta"), CountLabel(selected, "selecionado"));
         RefreshSpaceSummary();
         UpdateOrganizeButtonState();
     }
+
+    private static string CountLabel(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
     private void RefreshSpaceSummary()
     {

@@ -39,7 +39,7 @@ internal static class ThemeManager
         Set("ViewingBackgroundBrush", IsDark ? "#303C40" : "#EDF9FC");
         Set("SelectionStatusBrush", IsDark ? "#A7E6B5" : "#246B3A");
         Set("SuccessTextBrush", IsDark ? "#9DDBAD" : "#367A4C");
-        Set("WarningTextBrush", IsDark ? "#F1C27D" : "#9A5B20");
+        Set("WarningTextBrush", IsDark ? "#F1C27D" : "#8F5319");
         Set("ErrorTextBrush", IsDark ? "#FFAAA3" : "#A14343");
         Set("ScrollThumbBrush", IsDark ? "#565660" : "#B8B8C3");
         Set("ScrollThumbHoverBrush", IsDark ? "#73737F" : "#8D8D9A");
