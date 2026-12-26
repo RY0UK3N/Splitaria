@@ -24,43 +24,94 @@ public sealed partial class MediaScanner
         var files = options.SourceFolders
             .SelectMany(folder => EnumerateFiles(folder, options.IncludeSubfolders, visited, issues, cancellationToken))
             .Distinct(StringComparer.OrdinalIgnoreCase).Where(path => TryGetKind(path, out _)).ToArray();
-        var result = new List<MediaItem>(files.Length);
+        var reporter = new PercentReporter(progress, files.Length * 2);
+        var prepared = Prepare(files, issues, reporter, cancellationToken);
+
+        // Só arquivos do mesmo tamanho podem ser iguais; os demais nem precisam ser lidos por inteiro.
+        var repeatedLengths = prepared.CountBy(file => file.Length).Where(pair => pair.Value > 1)
+            .Select(pair => pair.Key).ToHashSet();
+        var result = new List<MediaItem>(prepared.Count);
         var sourceHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        for (var index = 0; index < files.Length; index++)
+        foreach (var file in prepared)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var source = files[index];
-            TryGetKind(source, out var kind);
             try
             {
-                var sourceHash = FileComparer.ComputeHash(source);
-                var (date, dateSource) = ResolveDate(source, kind);
-                var destinationRoot = kind == MediaKind.Photo ? options.PhotoDestination : options.VideoDestination;
-                var destination = BuildDestination(destinationRoot, date, Path.GetFileName(source), options.FolderPattern);
+                var sourceHash = repeatedLengths.Contains(file.Length) ? FileComparer.ComputeHash(file.Path, cancellationToken) : null;
+                var destinationRoot = file.Kind == MediaKind.Photo ? options.PhotoDestination : options.VideoDestination;
+                var destination = BuildDestination(destinationRoot, file.Date, Path.GetFileName(file.Path), options.FolderPattern);
                 var duplicateKind = DuplicateKind.None;
                 string? duplicateOf = null;
 
-                if (sourceHashes.TryGetValue(sourceHash, out var firstSource))
+                if (sourceHash is not null && sourceHashes.TryGetValue(sourceHash, out var firstSource))
                 {
                     duplicateKind = DuplicateKind.InSource;
                     duplicateOf = firstSource;
                 }
                 else
                 {
-                    (destination, duplicateKind, duplicateOf) = PlanDestination(source, sourceHash, destination, reserved);
-                    sourceHashes[sourceHash] = source;
+                    (destination, duplicateKind, duplicateOf) = PlanDestination(file.Path, destination, reserved, cancellationToken);
+                    if (sourceHash is not null) sourceHashes[sourceHash] = file.Path;
                     reserved.Add(destination);
                 }
 
-                result.Add(new MediaItem(source, kind, date, dateSource, destination, duplicateKind, duplicateOf));
+                result.Add(new MediaItem(file.Path, file.Kind, file.Length, file.Date, file.DateSource, destination, duplicateKind, duplicateOf));
             }
-            catch (Exception ex) when (FileIssue.IsFileError(ex)) { issues.Add(FileIssue.From(source, ex)); }
-            progress?.Report((index + 1) * 100 / Math.Max(files.Length, 1));
+            catch (Exception ex) when (FileIssue.IsFileError(ex)) { issues.Add(FileIssue.From(file.Path, ex)); }
+            reporter.Step();
         }
         return new ScanResult(result, issues);
     }, cancellationToken);
+
+    private sealed record PreparedFile(string Path, MediaKind Kind, long Length, DateTime Date, string DateSource);
+
+    /// <summary>Lê tamanho e data de vários arquivos ao mesmo tempo, mantendo a ordem original.</summary>
+    private static List<PreparedFile> Prepare(string[] files, List<FileIssue> issues, PercentReporter reporter,
+        CancellationToken cancellationToken)
+    {
+        var prepared = new PreparedFile?[files.Length];
+        var failures = new FileIssue?[files.Length];
+        // Poucas leituras simultâneas: ajudam em SSD sem sobrecarregar um HD externo.
+        var parallelism = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken };
+        Parallel.For(0, files.Length, parallelism, index =>
+        {
+            var path = files[index];
+            try
+            {
+                TryGetKind(path, out var kind);
+                long length;
+                // Abrir o arquivo revela já na análise se ele está bloqueado.
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1)) length = stream.Length;
+                var (date, dateSource) = ResolveDate(path, kind);
+                prepared[index] = new PreparedFile(path, kind, length, date, dateSource);
+            }
+            catch (Exception ex) when (FileIssue.IsFileError(ex)) { failures[index] = FileIssue.From(path, ex); }
+            reporter.Step();
+        });
+        issues.AddRange(failures.OfType<FileIssue>());
+        return prepared.OfType<PreparedFile>().ToList();
+    }
+
+    /// <summary>Informa o progresso só quando a porcentagem muda, para não inundar a tela.</summary>
+    private sealed class PercentReporter(IProgress<int>? progress, int total)
+    {
+        private readonly Lock _lock = new();
+        private int _done;
+        private int _lastPercent;
+
+        public void Step()
+        {
+            lock (_lock)
+            {
+                var percent = (int)(++_done * 100L / Math.Max(total, 1));
+                if (percent == _lastPercent) return;
+                _lastPercent = percent;
+                progress?.Report(percent);
+            }
+        }
+    }
 
     public static bool TryGetKind(string path, out MediaKind kind)
     {
@@ -156,14 +207,14 @@ public sealed partial class MediaScanner
 
     /// <summary>Define o destino sem que dois arquivos diferentes disputem o mesmo nome.</summary>
     private static (string Destination, DuplicateKind Kind, string? DuplicateOf) PlanDestination(
-        string source, string sourceHash, string preferred, HashSet<string> reserved)
+        string source, string preferred, HashSet<string> reserved, CancellationToken cancellationToken)
     {
         for (var index = 1; ; index++)
         {
             var candidate = FileComparer.NumberedName(preferred, index);
             if (File.Exists(candidate))
             {
-                if (FileComparer.IsSameContent(source, sourceHash, candidate))
+                if (FileComparer.AreEqual(source, candidate, cancellationToken))
                     return (candidate, DuplicateKind.IdenticalAtDestination, candidate);
             }
             else if (!reserved.Contains(candidate))

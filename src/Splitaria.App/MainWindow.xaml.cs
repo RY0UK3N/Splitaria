@@ -19,7 +19,7 @@ public partial class MainWindow : Window
 {
     private const int WmGetMinMaxInfo = 0x0024;
     private const uint MonitorDefaultToNearest = 0x00000002;
-    private readonly ObservableCollection<MediaItem> _items = [];
+    private readonly MediaItemCollection _items = [];
     private readonly ObservableCollection<string> _sourceFolders = [];
     private readonly MediaScanner _scanner = new();
     private readonly MediaOrganizer _organizer = new();
@@ -28,6 +28,10 @@ public partial class MainWindow : Window
     private string? _currentPreviewPath;
     private int _previewRequest;
     private bool _hasEnoughSpace = true;
+    private bool _summaryRefreshPending;
+    private CancellationTokenSource? _operation;
+    private bool _closeAfterOperation;
+    private bool IsBusy => _operation is not null;
     private AppSettings Settings => ((App)Application.Current).Settings;
 
     public MainWindow()
@@ -245,24 +249,29 @@ public partial class MainWindow : Window
     {
         if (!ValidateFolders()) return;
         HideCompletion();
-        SetBusy(true, "Analisando metadados e duplicados…");
+        var cancellationToken = BeginOperation("Analisando datas e duplicados…");
         _items.Clear();
         try
         {
-            var progress = new Progress<int>(value => ProgressBar.Value = value);
+            var progress = new Progress<int>(value => { if (IsBusy) ProgressBar.Value = value; });
             var result = await _scanner.ScanAsync(new ScanOptions(_sourceFolders.ToArray(),
                 PhotoDestinationTextBox.Text, VideoDestinationTextBox.Text,
-                SubfoldersCheckBox.IsChecked == true, Settings.FolderPattern), progress);
+                SubfoldersCheckBox.IsChecked == true, Settings.FolderPattern), progress, cancellationToken);
             foreach (var item in result.Items)
             {
-                item.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(MediaItem.IsSelected)) RefreshSelectionSummary(); };
-                _items.Add(item);
+                item.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(MediaItem.IsSelected)) ScheduleSummaryRefresh(); };
             }
+            _items.AddRange(result.Items);
             RefreshSelectionSummary();
             StatusText.Text = result.Items.Count == 0 ? "Nenhuma foto ou vídeo encontrado" : "Análise concluída — revise a seleção";
             ProgressBar.Value = result.Items.Count == 0 ? 0 : 100;
             if (_items.Count > 0) FilesGrid.SelectedIndex = 0;
             ShowIssues("Itens fora da análise", "Não foi possível ler os itens abaixo, e eles não serão copiados:", result.Issues);
+        }
+        catch (OperationCanceledException)
+        {
+            InvalidateAnalysis();
+            StatusText.Text = "Análise cancelada";
         }
         catch (Exception ex)
         {
@@ -272,8 +281,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            AnalyzeButton.IsEnabled = true;
-            UpdateOrganizeButtonState();
+            EndOperation();
         }
     }
 
@@ -297,9 +305,10 @@ public partial class MainWindow : Window
             duplicateAction = selectedAction;
         }
 
-        SetBusy(true, $"Organizando 0/{selected.Length}…");
+        var cancellationToken = BeginOperation($"Organizando 0/{selected.Length}…");
         var progress = new Progress<(int Current, int Total)>(value =>
         {
+            if (!IsBusy || cancellationToken.IsCancellationRequested) return;
             ProgressBar.Value = value.Current * 100d / Math.Max(value.Total, 1);
             StatusText.Text = $"Organizando {value.Current}/{value.Total}…";
         });
@@ -307,20 +316,24 @@ public partial class MainWindow : Window
         OrganizationResult result;
         try
         {
-            result = await _organizer.CopyAsync(selected, duplicateAction, progress);
+            result = await _organizer.CopyAsync(selected, duplicateAction, progress, cancellationToken);
         }
         catch (Exception ex)
         {
             MessageBox.Show(ex.Message, "A organização foi interrompida", MessageBoxButton.OK, MessageBoxImage.Warning);
-            SetBusy(false, "A organização não foi concluída");
+            StatusText.Text = "A organização não foi concluída";
+            ProgressBar.Value = 0;
+            EndOperation();
             return;
         }
         stopwatch.Stop();
-        StatusText.Text = $"Concluído: {result.Copied} copiados, {result.Skipped} ignorados, {result.Failed} falhas";
-        ProgressBar.Value = 100;
-        AnalyzeButton.IsEnabled = true;
+        EndOperation();
         OrganizeButton.IsEnabled = false;
-        ShowCompletion(result, stopwatch.Elapsed);
+        StatusText.Text = result.WasCanceled
+            ? "Cancelado. Analise de novo para continuar de onde parou"
+            : $"Concluído: {result.Copied} copiados, {result.Skipped} ignorados, {result.Failed} falhas";
+        if (!result.WasCanceled) ProgressBar.Value = 100;
+        ShowCompletion(result, selected.Length, stopwatch.Elapsed);
         ShowIssues("Arquivos não copiados", "Os arquivos abaixo não foram copiados. Os originais continuam na origem:", result.Failures);
     }
 
@@ -336,13 +349,17 @@ public partial class MainWindow : Window
         MessageBox.Show(this, $"{introduction}\n\n{string.Join("\n", lines)}", title, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
-    private void ShowCompletion(OrganizationResult result, TimeSpan elapsed)
+    private void ShowCompletion(OrganizationResult result, int total, TimeSpan elapsed)
     {
+        CompletionTitleText.Text = result.WasCanceled ? "Organização cancelada" : "Organização concluída";
+        CompletionIconText.Text = result.WasCanceled ? "!" : "✓";
         CopiedCountText.Text = result.Copied.ToString();
         PhotoCountText.Text = result.CopiedPhotos.ToString();
         VideoCountText.Text = result.CopiedVideos.ToString();
         SkippedFailedCountText.Text = $"{result.Skipped} · {result.Failed}";
-        CompletionSubtitleText.Text = $"{result.Processed} arquivos processados em {FormatDuration(elapsed)}";
+        CompletionSubtitleText.Text = result.WasCanceled
+            ? $"{result.Processed} de {total} arquivos processados em {FormatDuration(elapsed)}"
+            : $"{result.Processed} arquivos processados em {FormatDuration(elapsed)}";
         OpenPhotosButton.IsEnabled = result.CopiedPhotos > 0 && Directory.Exists(PhotoDestinationTextBox.Text);
         OpenVideosButton.IsEnabled = result.CopiedVideos > 0 && Directory.Exists(VideoDestinationTextBox.Text);
         PreviewPanel.Visibility = Visibility.Collapsed;
@@ -490,6 +507,18 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>Junta as mudanças de seleção: marcar milhares de itens atualiza o resumo uma única vez.</summary>
+    private void ScheduleSummaryRefresh()
+    {
+        if (_summaryRefreshPending) return;
+        _summaryRefreshPending = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            _summaryRefreshPending = false;
+            RefreshSelectionSummary();
+        });
+    }
+
     private void RefreshSelectionSummary()
     {
         var photos = _items.Count(item => item.Kind == MediaKind.Photo);
@@ -526,7 +555,7 @@ public partial class MainWindow : Window
             {
                 var root = Path.GetPathRoot(Path.GetFullPath(item.DestinationPath));
                 if (string.IsNullOrWhiteSpace(root)) { sizesKnown = false; continue; }
-                requirements[root] = requirements.GetValueOrDefault(root) + new FileInfo(item.SourcePath).Length;
+                requirements[root] = requirements.GetValueOrDefault(root) + item.Length;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -574,7 +603,7 @@ public partial class MainWindow : Window
     }
 
     private void UpdateOrganizeButtonState() =>
-        OrganizeButton.IsEnabled = AnalyzeButton.IsEnabled && _hasEnoughSpace && _items.Any(item => item.IsSelected);
+        OrganizeButton.IsEnabled = !IsBusy && CompletionPanel.Visibility != Visibility.Visible && _hasEnoughSpace && _items.Any(item => item.IsSelected);
 
     private sealed record VolumeSpace(string Root, long Required, long Available, bool IsKnown);
 
@@ -641,11 +670,39 @@ public partial class MainWindow : Window
         SelectedDateText.Text = SelectedSourceText.Text = SelectedDestinationText.Text = SelectedDuplicateText.Text = string.Empty;
     }
 
-    private void SetBusy(bool busy, string status)
+    /// <summary>Trava as opções que mudariam o resultado e troca o botão de organizar pelo de cancelar.</summary>
+    private CancellationToken BeginOperation(string status)
     {
-        AnalyzeButton.IsEnabled = !busy;
-        OrganizeButton.IsEnabled = !busy && _hasEnoughSpace && _items.Any(item => item.IsSelected);
-        StatusText.Text = status; ProgressBar.Value = 0;
+        _operation = new CancellationTokenSource();
+        SetupPanel.IsEnabled = false;
+        BrandMenuButton.IsEnabled = false;
+        OrganizeButton.Visibility = Visibility.Collapsed;
+        CancelButton.Visibility = Visibility.Visible;
+        CancelButton.IsEnabled = true;
+        StatusText.Text = status;
+        ProgressBar.Value = 0;
+        return _operation.Token;
+    }
+
+    private void EndOperation()
+    {
+        _operation?.Dispose();
+        _operation = null;
+        SetupPanel.IsEnabled = true;
+        BrandMenuButton.IsEnabled = true;
+        CancelButton.Visibility = Visibility.Collapsed;
+        OrganizeButton.Visibility = Visibility.Visible;
+        UpdateOrganizeButtonState();
+        if (_closeAfterOperation) Dispatcher.BeginInvoke(Close);
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => CancelOperation();
+
+    private void CancelOperation()
+    {
+        CancelButton.IsEnabled = false;
+        StatusText.Text = "Cancelando…";
+        _operation?.Cancel();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -662,6 +719,14 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        // Espera a cópia parar para não deixar um arquivo temporário; um segundo clique fecha de vez.
+        if (IsBusy && !_closeAfterOperation)
+        {
+            _closeAfterOperation = true;
+            CancelOperation();
+            e.Cancel = true;
+            return;
+        }
         var bounds = WindowState == WindowState.Normal
             ? new Rect(Left, Top, ActualWidth, ActualHeight)
             : RestoreBounds;

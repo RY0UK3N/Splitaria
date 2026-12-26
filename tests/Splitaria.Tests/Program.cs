@@ -75,6 +75,8 @@ try
     await TestReplaceAsync(scanner, organizer);
     await TestInterruptedCopyAsync(scanner, organizer);
     await TestUnreadableItemsAsync(scanner);
+    await TestSameLengthAsync(scanner);
+    await TestCancellationAsync(scanner, organizer);
 }
 finally
 {
@@ -202,6 +204,52 @@ async Task TestUnreadableItemsAsync(MediaScanner scanner)
     }
 }
 
+// Só arquivos do mesmo tamanho são comparados: os iguais precisam ser achados e os diferentes, preservados.
+async Task TestSameLengthAsync(MediaScanner scanner)
+{
+    var root = Path.Combine(testRoot, "same-length");
+    var output = Path.Combine(root, "output");
+    var date = new DateTime(2026, 5, 10);
+    await WriteAsync(Path.Combine(root, "in", "a.mp4"), new string('a', 3_000_000), date);
+    await WriteAsync(Path.Combine(root, "in", "b.mp4"), new string('a', 2_999_999) + "b", date);
+    await WriteAsync(Path.Combine(root, "in", "c.mp4"), new string('a', 3_000_000), date);
+    await WriteAsync(Path.Combine(root, "in", "d.mp4"), "outro tamanho", date);
+    var items = (await scanner.ScanAsync(new ScanOptions([Path.Combine(root, "in")], output, output))).Items;
+    Check("Compara o conteúdo de arquivos do mesmo tamanho",
+        items.Where(item => item.DuplicateKind == DuplicateKind.InSource).Select(item => item.Name).SequenceEqual(["c.mp4"]));
+    Check("Guarda o tamanho de cada arquivo", items[0].Length == 3_000_000 && items[3].Length == 13);
+
+    await WriteAsync(items[1].DestinationPath, new string('a', 3_000_000), date);
+    var conflict = (await scanner.ScanAsync(new ScanOptions([Path.Combine(root, "in")], output, output))).Items;
+    Check("Diferencia do destino um arquivo do mesmo tamanho", conflict[1].DuplicateKind == DuplicateKind.NameConflictAtDestination);
+}
+
+async Task TestCancellationAsync(MediaScanner scanner, MediaOrganizer organizer)
+{
+    var root = Path.Combine(testRoot, "cancellation");
+    var output = Path.Combine(root, "output");
+    for (var index = 0; index < 5; index++)
+        await WriteAsync(Path.Combine(root, "in", $"foto-{index}.jpg"), $"foto {index}", new DateTime(2026, 5, 10));
+    var options = new ScanOptions([Path.Combine(root, "in")], output, output);
+
+    using var beforeScan = new CancellationTokenSource();
+    beforeScan.Cancel();
+    var scanCanceled = false;
+    try { await scanner.ScanAsync(options, cancellationToken: beforeScan.Token); }
+    catch (OperationCanceledException) { scanCanceled = true; }
+    Check("Cancela a análise", scanCanceled);
+
+    var items = (await scanner.ScanAsync(options)).Items;
+    using var duringCopy = new CancellationTokenSource();
+    var progress = new ImmediateProgress(value => { if (value.Current == 2) duringCopy.Cancel(); });
+    var result = await organizer.CopyAsync(items, DuplicateAction.Skip, progress, duringCopy.Token);
+    Check("Informa o que foi copiado antes do cancelamento", result.WasCanceled && result.Copied == 2 && result.Failed == 0);
+    Check("Não deixa sobras ao cancelar", Directory.GetFiles(output, "*", SearchOption.AllDirectories).Length == 2);
+
+    var rest = await organizer.CopyAsync((await scanner.ScanAsync(options)).Items, DuplicateAction.Skip);
+    Check("Continua de onde parou", !rest.WasCanceled && rest.Copied == 3 && ReadAll(output).Count() == 5);
+}
+
 static async Task WriteAsync(string path, string content, DateTime modified)
 {
     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -216,4 +264,9 @@ void Check(string name, bool condition)
 {
     Console.WriteLine($"{(condition ? "OK" : "FALHOU")} — {name}");
     if (!condition) failures.Add(name);
+}
+
+sealed class ImmediateProgress(Action<(int Current, int Total)> report) : IProgress<(int Current, int Total)>
+{
+    public void Report((int Current, int Total) value) => report(value);
 }
