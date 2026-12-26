@@ -11,12 +11,13 @@ public sealed class MediaItem : INotifyPropertyChanged
 {
     private bool _isSelected;
 
-    public MediaItem(string sourcePath, MediaKind kind, DateTime date, string dateSource,
+    public MediaItem(string sourcePath, MediaKind kind, long length, DateTime date, string dateSource,
         string destinationPath, DuplicateKind duplicateKind = DuplicateKind.None,
         string? duplicateOf = null, bool isSelected = true)
     {
         SourcePath = sourcePath;
         Kind = kind;
+        Length = length;
         Date = date;
         DateSource = dateSource;
         DestinationPath = destinationPath;
@@ -27,6 +28,7 @@ public sealed class MediaItem : INotifyPropertyChanged
 
     public string SourcePath { get; }
     public MediaKind Kind { get; }
+    public long Length { get; }
     public DateTime Date { get; }
     public string DateSource { get; }
     public string DestinationPath { get; }

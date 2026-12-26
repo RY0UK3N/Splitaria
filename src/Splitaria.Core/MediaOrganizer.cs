@@ -3,7 +3,8 @@ using System.IO;
 namespace Splitaria.Core;
 
 public enum DuplicateAction { Skip, KeepBoth, Replace }
-public sealed record OrganizationResult(int CopiedPhotos, int CopiedVideos, int Skipped, IReadOnlyList<FileIssue> Failures)
+public sealed record OrganizationResult(int CopiedPhotos, int CopiedVideos, int Skipped, IReadOnlyList<FileIssue> Failures,
+    bool WasCanceled = false)
 {
     public int Failed => Failures.Count;
     public int Copied => CopiedPhotos + CopiedVideos;
@@ -12,6 +13,7 @@ public sealed record OrganizationResult(int CopiedPhotos, int CopiedVideos, int 
 
 public sealed class MediaOrganizer
 {
+    /// <summary>Ao cancelar, devolve o que já foi copiado em vez de lançar uma exceção.</summary>
     public async Task<OrganizationResult> CopyAsync(IReadOnlyList<MediaItem> items, DuplicateAction duplicateAction,
         IProgress<(int Current, int Total)>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -24,11 +26,11 @@ public sealed class MediaOrganizer
         var copiedPhotos = 0; var copiedVideos = 0; var skipped = 0;
         for (var index = 0; index < selected.Length; index++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
             var item = selected[index];
             try
             {
-                var target = await Task.Run(() => ResolveTarget(item, duplicateAction, planned, written), cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                var target = await Task.Run(() => ResolveTarget(item, duplicateAction, planned, written, cancellationToken), cancellationToken);
                 if (target is not { } resolved) skipped++;
                 else
                 {
@@ -38,6 +40,10 @@ public sealed class MediaOrganizer
                     else copiedVideos++;
                 }
             }
+            catch (OperationCanceledException)
+            {
+                return new OrganizationResult(copiedPhotos, copiedVideos, skipped, failures, WasCanceled: true);
+            }
             catch (Exception ex) when (FileIssue.IsFileError(ex)) { failures.Add(FileIssue.From(item.SourcePath, ex)); }
             progress?.Report((index + 1, selected.Length));
         }
@@ -46,7 +52,7 @@ public sealed class MediaOrganizer
 
     /// <summary>Decide onde gravar o item; nulo significa ignorar.</summary>
     private static (string Path, bool Overwrite)? ResolveTarget(MediaItem item, DuplicateAction action,
-        HashSet<string> planned, HashSet<string> written)
+        HashSet<string> planned, HashSet<string> written, CancellationToken cancellationToken)
     {
         if (item.HasDuplicateIssue && action == DuplicateAction.Skip) return null;
         var destination = item.DestinationPath;
@@ -61,7 +67,7 @@ public sealed class MediaOrganizer
                 ? null : (destination, true);
 
         // O destino foi ocupado depois da análise: ignora se for o mesmo conteúdo, senão preserva os dois.
-        return FileComparer.AreEqual(item.SourcePath, destination) ? null : (GetAvailableName(destination, planned), false);
+        return FileComparer.AreEqual(item.SourcePath, destination, cancellationToken) ? null : (GetAvailableName(destination, planned), false);
     }
 
     /// <summary>Grava em um arquivo temporário e só assume o nome final quando a cópia está completa.</summary>

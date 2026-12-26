@@ -65,7 +65,7 @@
             <Grid.RowDefinitions><RowDefinition Height="*" /></Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition Width="300" /><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
 
-            <Grid Grid.Column="0">
+            <Grid x:Name="SetupPanel" Grid.Column="0">
                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <Border x:Name="SourceDropZone" Grid.Row="0" Background="Transparent" BorderThickness="0" Padding="12,10,12,18" Margin="0,0,0,4"
                             AllowDrop="True" DragEnter="SourceDropZone_DragEnter" DragOver="SourceDropZone_DragOver"
@@ -376,11 +376,11 @@
                             <Grid Grid.Row="0">
                                 <StackPanel Orientation="Horizontal">
                                     <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource InfoBackgroundBrush}" Margin="0,0,11,0">
-                                        <TextBlock Text="✓" Foreground="{DynamicResource InfoTextBrush}" FontSize="17" FontWeight="SemiBold"
+                                        <TextBlock x:Name="CompletionIconText" Text="✓" Foreground="{DynamicResource InfoTextBrush}" FontSize="17" FontWeight="SemiBold"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Organização concluída" FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="CompletionTitleText" Text="Organização concluída" FontSize="16" FontWeight="SemiBold" />
                                         <TextBlock x:Name="CompletionSubtitleText" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,2,0,0" />
                                     </StackPanel>
                                 </StackPanel>
@@ -421,6 +421,7 @@
                                            TextTrimming="CharacterEllipsis" />
                                  <ProgressBar x:Name="ProgressBar" Height="4" Minimum="0" Maximum="100" Margin="0,8,0,0" />
                             </StackPanel>
+                            <Button Grid.Column="1" x:Name="CancelButton" Content="Cancelar" Visibility="Collapsed" MinWidth="190" Click="Cancel_Click" />
                             <Button Grid.Column="1" x:Name="OrganizeButton" Style="{StaticResource PrimaryButtonStyle}"
                                     IsEnabled="False" MinWidth="190" Click="Organize_Click">
                                 <TextBlock Text="Organizar selecionados" FontWeight="SemiBold"
