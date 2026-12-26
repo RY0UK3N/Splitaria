@@ -2,7 +2,6 @@ using LibVLCSharp.Shared;
 using Splitaria.Core;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
@@ -69,13 +68,7 @@ public partial class PreviewWindow : Window
         ErrorText.Visibility = Visibility.Collapsed;
         try
         {
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.UriSource = new Uri(path);
-            bitmap.EndInit();
-            bitmap.Freeze();
-            LargeImage.Source = bitmap;
+            LargeImage.Source = PhotoLoader.Load(path);
         }
         catch
         {

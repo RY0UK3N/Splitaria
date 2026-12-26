@@ -23,7 +23,7 @@
                 </Button>
             </Grid>
             <StackPanel Grid.Row="1" Margin="24,12,24,24">
-                <Border Style="{StaticResource CardStyle}" Padding="24,22">
+                <Border Style="{StaticResource CardStyle}" Padding="4,2">
                     <StackPanel>
                         <TextBlock x:Name="DescriptionText" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="A data só define a pasta de destino. Os arquivos originais não são alterados." FontSize="12"

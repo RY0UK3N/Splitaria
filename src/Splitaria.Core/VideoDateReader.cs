@@ -5,8 +5,8 @@ using System.Text;
 
 namespace Splitaria.Core;
 
-/// <summary>Lê a data de gravação de vídeos MP4, MOV, M4V e 3GP, sem decodificar o vídeo.</summary>
-internal static class VideoDateReader
+/// <summary>Lê a data de gravação e a duração de vídeos MP4, MOV, M4V e 3GP, sem decodificar o vídeo.</summary>
+public static class VideoDateReader
 {
     private const string AppleCreationKey = "com.apple.quicktime.creationdate";
     private const int MaximumMetadataSize = 1024 * 1024;
@@ -32,6 +32,26 @@ internal static class VideoDateReader
             return new VideoDates(capture, encoded);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return default; }
+    }
+
+    /// <summary>Duração do vídeo; nulo quando o formato não a informa no início ou no fim do arquivo.</summary>
+    public static TimeSpan? ReadDuration(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (Find(stream, 0, stream.Length, "moov") is not { } movie || Find(stream, movie.Start, movie.End, "mvhd") is not { } header) return null;
+            stream.Position = header.Start;
+            Span<byte> buffer = stackalloc byte[32];
+            stream.ReadExactly(buffer);
+            var isLong = buffer[0] == 1;
+            var unitsPerSecond = BinaryPrimitives.ReadUInt32BigEndian(buffer[(isLong ? 20 : 12)..]);
+            var units = isLong ? BinaryPrimitives.ReadUInt64BigEndian(buffer[24..]) : BinaryPrimitives.ReadUInt32BigEndian(buffer[16..]);
+            if (unitsPerSecond == 0 || units == 0) return null;
+            var seconds = units / (double)unitsPerSecond;
+            return seconds < TimeSpan.FromDays(1).TotalSeconds ? TimeSpan.FromSeconds(seconds) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
     private static DateTime? ReadHeaderDate(Stream stream, Box header)

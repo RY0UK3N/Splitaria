@@ -3,31 +3,25 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
         <SolidColorBrush x:Key="AccentBrush" Color="#5B57D9" />
-        <SolidColorBrush x:Key="SecondaryBrush" Color="#20B8D7" />
-        <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#EFEFF4" />
+        <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FFFFFF" />
         <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#F8F8FA" />
-        <LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#5B57D9" Offset="0" />
-            <GradientStop Color="#484FCF" Offset="0.55" />
-            <GradientStop Color="#2877C7" Offset="1" />
-        </LinearGradientBrush>
         <SolidColorBrush x:Key="TextBrush" Color="#202026" />
-        <SolidColorBrush x:Key="MutedTextBrush" Color="#686873" />
-        <SolidColorBrush x:Key="ControlBackgroundBrush" Color="#F5F5F8" />
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#5D5D68" />
+        <SolidColorBrush x:Key="ControlBackgroundBrush" Color="#F3F3F7" />
         <SolidColorBrush x:Key="SoftBorderBrush" Color="#E5E5EB" />
-        <SolidColorBrush x:Key="HoverBrush" Color="#EBEBF1" />
+        <SolidColorBrush x:Key="HoverBrush" Color="#E8E8EF" />
         <SolidColorBrush x:Key="PressedBrush" Color="#DFDFE8" />
         <SolidColorBrush x:Key="InfoBackgroundBrush" Color="#F0EFFB" />
         <SolidColorBrush x:Key="InfoTextBrush" Color="#5751A0" />
         <SolidColorBrush x:Key="ProgressTrackBrush" Color="#E3E3EA" />
         <SolidColorBrush x:Key="DisabledButtonBrush" Color="#DEDDE9" />
         <SolidColorBrush x:Key="DisabledTextBrush" Color="#777582" />
-        <SolidColorBrush x:Key="SelectionBackgroundBrush" Color="#E3E0FA" />
-        <SolidColorBrush x:Key="ViewingBackgroundBrush" Color="#EDF9FC" />
-        <SolidColorBrush x:Key="SelectionStatusBrush" Color="#246B3A" />
         <SolidColorBrush x:Key="SuccessTextBrush" Color="#367A4C" />
         <SolidColorBrush x:Key="WarningTextBrush" Color="#8F5319" />
+        <SolidColorBrush x:Key="AttentionBrush" Color="#C97A16" />
+        <SolidColorBrush x:Key="LinkBrush" Color="#4F4BC4" />
+        <SolidColorBrush x:Key="SuccessBackgroundBrush" Color="#E3F3E8" />
+        <SolidColorBrush x:Key="VeilBrush" Color="#33202026" />
         <SolidColorBrush x:Key="ErrorTextBrush" Color="#A14343" />
         <SolidColorBrush x:Key="ScrollThumbBrush" Color="#B8B8C3" />
         <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#8D8D9A" />
@@ -41,23 +35,26 @@
             <Setter Property="TextOptions.TextHintingMode" Value="Fixed" />
         </Style>
         <Style x:Key="CardStyle" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SoftBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="18" />
+            <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style x:Key="FlatButtonStyle" TargetType="Button">
             <Setter Property="FontFamily" Value="Segoe UI" />
             <Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SoftBorderBrush}" /><Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="14,9" /><Setter Property="Margin" Value="4" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="18,10" /><Setter Property="Margin" Value="4" /><Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="18" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <!-- Sem isto, o estilo geral dos textos ignoraria a cor do botão. -->
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
@@ -69,6 +66,9 @@
         </Style>
         <Style x:Key="GhostButtonStyle" TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
             <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+        </Style>
+        <Style x:Key="LinkButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" /><Setter Property="Padding" Value="10,7" />
         </Style>
         <Style x:Key="CaptionButtonStyle" TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
             <Setter Property="Width" Value="46" /><Setter Property="Height" Value="34" />
@@ -101,11 +101,11 @@
             </Setter.Value></Setter>
         </Style>
         <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
-            <Setter Property="Background" Value="{StaticResource BrandGradientBrush}" /><Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" /><Setter Property="BorderThickness" Value="0" />
             <Setter Property="Foreground" Value="White" /><Setter Property="Padding" Value="22,11" />
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}" CornerRadius="20" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                           TextElement.Foreground="{TemplateBinding Foreground}" />
                     </Border>
@@ -124,12 +124,13 @@
         <Style x:Key="ModernTextBoxStyle" TargetType="TextBox">
             <Setter Property="FontFamily" Value="Segoe UI" /><Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="Transparent" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="11,9" />
+            <Setter Property="BorderBrush" Value="Transparent" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="14,9" />
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="InputBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="18">
+                        <!-- O próprio campo aplica o Padding ao texto; repeti-lo aqui cortaria as letras. -->
+                        <ScrollViewer x:Name="PART_ContentHost" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="InputBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Trigger>
@@ -142,7 +143,7 @@
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <StackPanel Orientation="Horizontal">
-                        <Border x:Name="Box" Width="18" Height="18" CornerRadius="4" BorderBrush="{DynamicResource SoftBorderBrush}" BorderThickness="1" Background="{DynamicResource ControlBackgroundBrush}" Margin="0,0,8,0">
+                        <Border x:Name="Box" Width="18" Height="18" CornerRadius="4" BorderBrush="{DynamicResource MutedTextBrush}" BorderThickness="1" Background="Transparent" Margin="0,0,8,0">
                             <Path x:Name="Check" Data="M 3 8 L 7 12 L 15 4" Stroke="White" StrokeThickness="2" Visibility="Collapsed" />
                         </Border>
                         <ContentPresenter VerticalAlignment="Center" />
@@ -160,14 +161,14 @@
         <Style TargetType="ComboBox">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SoftBorderBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="11,8" />
+            <Setter Property="Padding" Value="16,8" />
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="ComboBox">
                     <Grid>
                         <Border x:Name="ComboBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" />
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="18" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
                                           Content="{TemplateBinding SelectionBoxItem}" IsHitTestVisible="False" />
                         <ToggleButton HorizontalAlignment="Stretch" Background="Transparent" BorderThickness="0"
@@ -185,7 +186,7 @@
                         </ToggleButton>
                         <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" PopupAnimation="Fade">
                             <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SoftBorderBrush}" BorderThickness="1" CornerRadius="7" Padding="4">
+                                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SoftBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="4">
                                 <ScrollViewer><StackPanel IsItemsHost="True" /></ScrollViewer>
                             </Border>
                         </Popup>
@@ -240,7 +241,7 @@
         <Style TargetType="ProgressBar">
             <Setter Property="Height" Value="4" />
             <Setter Property="Background" Value="{DynamicResource ProgressTrackBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource BrandGradientBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid x:Name="PART_Track" SnapsToDevicePixels="True">
@@ -329,6 +330,11 @@
                     <Setter Property="Width" Value="Auto" />
                     <Setter Property="Height" Value="12" />
                     <Setter Property="Template" Value="{StaticResource HorizontalSlimScrollBarTemplate}" />
+                </Trigger>
+                <!-- Sem nada para rolar, some sem mudar a largura do conteúdo. -->
+                <Trigger Property="Maximum" Value="0">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="IsHitTestVisible" Value="False" />
                 </Trigger>
             </Style.Triggers>
         </Style>

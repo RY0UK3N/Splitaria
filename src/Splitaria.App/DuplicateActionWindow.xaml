@@ -62,7 +62,7 @@
 
             <Grid Grid.Row="1" Margin="24,12,24,24">
                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <Border Style="{StaticResource CardStyle}" Padding="24,22">
+                <Border Style="{StaticResource CardStyle}" Padding="4,2">
                     <StackPanel>
                         <TextBlock Text="Como tratar os duplicados?" FontSize="20" FontWeight="SemiBold" />
                         <TextBlock x:Name="DescriptionText" Margin="0,7,0,20" Foreground="{DynamicResource MutedTextBrush}"

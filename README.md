@@ -51,9 +51,9 @@ atenção.
 
 1. Adicione uma ou mais pastas de origem.
 2. Escolha onde salvar Fotos e Vídeos — ou mantenha as pastas padrão do Windows.
-3. Clique em **Analisar arquivos**.
+3. Clique em **Analisar**.
 4. Confira datas, destinos, duplicados e seleção.
-5. Clique em **Organizar selecionados** e acompanhe o resumo final.
+5. Clique em **Organizar** e acompanhe o resumo final.
 
 > **Suas lembranças continuam suas.** Todo o processamento acontece no
 > computador. O Splitaria não exige conta, não envia fotos ou vídeos para a
@@ -61,9 +61,10 @@ atenção.
 
 ## Feito para revisar com calma
 
+- Miniaturas agrupadas por mês ou lista detalhada, como preferir.
 - Prévia integrada de fotos e vídeos, com visualização ampliada.
 - Controles de reprodução, tempo e áudio na visualização maior de vídeos.
-- Ordenação por arquivo, tipo, data, origem da data e situação.
+- Na lista, ordenação por arquivo, tipo, data, origem da data e situação.
 - Busca, filtros e correção de datas, uma a uma ou em grupo.
 - Seleção individual dos itens que realmente devem ser organizados.
 - Temas claro, escuro ou automático, acompanhando o Windows.
@@ -72,9 +73,9 @@ atenção.
 
 ## Versão atual
 
-**Splitaria 0.22.0 · Windows 64 bits · Instalador por usuário**
+**Splitaria 0.23.0 · Windows 64 bits · Instalador por usuário**
 
-Baixe `Splitaria-Setup-0.22.0-win-x64.exe` na página de
+Baixe `Splitaria-Setup-0.23.0-win-x64.exe` na página de
 [releases](https://github.com/RY0UK3N/Splitaria/releases/latest). A instalação
 normalmente não exige privilégios administrativos e já inclui o runtime e os
 componentes necessários para a reprodução de vídeos.

@@ -15,15 +15,19 @@ O símbolo minimalista une duas metades complementares: fotografia em violeta e 
 
 | Papel | Cor | Uso |
 | --- | --- | --- |
-| Violeta principal | `#5B57D9` | ações, seleção e reconhecimento da marca |
-| Azul intermediário | `#3C7FE2` | transição do gradiente |
-| Ciano secundário | `#20B8D7` | mídia, progresso e detalhes positivos |
+| Violeta principal | `#5B57D9` | ação principal, seleção e reconhecimento da marca |
+| Azul intermediário | `#3C7FE2` | transição do gradiente do símbolo |
+| Ciano secundário | `#20B8D7` | símbolo e materiais da marca |
+| Atenção | `#C97A16` | arquivos que pedem conferência |
 | Texto principal | `#202026` | títulos e conteúdo importante |
-| Texto secundário | `#686873` | descrições e metadados |
-| Fundo | `#EFEFF4` | sidebar e superfície da janela |
-| Superfície | `#FFFFFF` | área principal de trabalho |
+| Texto secundário | `#5D5D68` | descrições e metadados |
+| Fundo | `#FFFFFF` (escuro `#1F1F23`) | janela |
+| Controles | `#F3F3F7` (escuro `#2B2B30`) | botões, campos e painéis de apoio |
+| Superfície elevada | `#FFFFFF` (escuro `#36363D`) | cartões e barras sobre a janela |
 
-Gradiente institucional: `#5B57D9 → #3C7FE2 → #20B8D7`.
+Gradiente institucional: `#5B57D9 → #3C7FE2 → #20B8D7`. Fica no símbolo e nos materiais da marca; no aplicativo, os botões usam a cor lisa.
+
+No aplicativo, as fotos são as protagonistas: uma única ação em violeta por tela, sem linhas divisórias nem etiquetas quando o espaço em branco basta.
 
 ## Tipografia
 

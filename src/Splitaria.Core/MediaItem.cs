@@ -48,12 +48,14 @@ public sealed class MediaItem : INotifyPropertyChanged
     public bool IsRenamed => DuplicateKind == DuplicateKind.None &&
         !Path.GetFileName(DestinationPath).Equals(Name, StringComparison.OrdinalIgnoreCase);
     public bool NeedsAttention => HasDuplicateIssue || IsRenamed;
+    /// <summary>Nem o arquivo nem o nome dizem quando foi feito; resta a data de modificação.</summary>
+    public bool HasUncertainDate => DateSource == DateSources.Modified;
     public string StatusLabel => DuplicateKind switch
     {
         DuplicateKind.InSource => "Duplicado na origem",
         DuplicateKind.IdenticalAtDestination => "Já existe no destino",
-        DuplicateKind.NameConflictAtDestination => "Nome já usado no destino",
-        _ => IsRenamed ? "Será renomeado" : "Pronto para copiar"
+        DuplicateKind.NameConflictAtDestination => "Nome já usado",
+        _ => IsRenamed ? "Será renomeado" : HasUncertainDate ? "Conferir data" : "Pronto para copiar"
     };
 
     internal void Reschedule(DateTime date, string destinationPath, DuplicateKind duplicateKind, string? duplicateOf)

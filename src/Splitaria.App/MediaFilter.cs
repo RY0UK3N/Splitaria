@@ -14,8 +14,8 @@ internal static class MediaFilter
         {
             MediaFilterKind.Photos => item.Kind == MediaKind.Photo,
             MediaFilterKind.Videos => item.Kind == MediaKind.Video,
-            MediaFilterKind.Alerts => item.NeedsAttention,
-            MediaFilterKind.UncertainDate => item.DateSource == DateSources.Modified,
+            MediaFilterKind.Alerts => item.NeedsAttention || item.HasUncertainDate,
+            MediaFilterKind.UncertainDate => item.HasUncertainDate,
             MediaFilterKind.NotSelected => !item.IsSelected,
             _ => true
         };
