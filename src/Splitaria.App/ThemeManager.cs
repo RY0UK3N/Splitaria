@@ -21,25 +21,25 @@ internal static class ThemeManager
     public static void Apply(AppTheme preference)
     {
         IsDark = preference == AppTheme.Dark || preference == AppTheme.System && IsWindowsDark();
-        Set("WindowBackgroundBrush", IsDark ? "#202024" : "#EFEFF4");
-        Set("SurfaceBrush", IsDark ? "#2B2B30" : "#FFFFFF");
-        Set("SubtleSurfaceBrush", IsDark ? "#333339" : "#F8F8FA");
+        Set("WindowBackgroundBrush", IsDark ? "#1F1F23" : "#FFFFFF");
+        Set("SurfaceBrush", IsDark ? "#36363D" : "#FFFFFF");
         Set("TextBrush", IsDark ? "#F2F2F4" : "#202026");
         Set("MutedTextBrush", IsDark ? "#B8B8C2" : "#5D5D68");
-        Set("ControlBackgroundBrush", IsDark ? "#36363D" : "#F5F5F8");
-        Set("SoftBorderBrush", IsDark ? "#44444D" : "#E5E5EB");
-        Set("HoverBrush", IsDark ? "#414148" : "#EBEBF1");
-        Set("PressedBrush", IsDark ? "#4A4A52" : "#DFDFE8");
+        Set("ControlBackgroundBrush", IsDark ? "#2B2B30" : "#F3F3F7");
+        Set("SoftBorderBrush", IsDark ? "#4A4A54" : "#E5E5EB");
+        Set("HoverBrush", IsDark ? "#44444D" : "#E8E8EF");
+        Set("PressedBrush", IsDark ? "#4F4F59" : "#DFDFE8");
         Set("InfoBackgroundBrush", IsDark ? "#302F48" : "#F0EFFB");
         Set("InfoTextBrush", IsDark ? "#B9B5FF" : "#5751A0");
         Set("ProgressTrackBrush", IsDark ? "#44444D" : "#E3E3EA");
         Set("DisabledButtonBrush", IsDark ? "#414148" : "#DEDDE9");
         Set("DisabledTextBrush", IsDark ? "#9A9AA5" : "#777582");
-        Set("SelectionBackgroundBrush", IsDark ? "#484465" : "#E3E0FA");
-        Set("ViewingBackgroundBrush", IsDark ? "#303C40" : "#EDF9FC");
-        Set("SelectionStatusBrush", IsDark ? "#A7E6B5" : "#246B3A");
         Set("SuccessTextBrush", IsDark ? "#9DDBAD" : "#367A4C");
         Set("WarningTextBrush", IsDark ? "#F1C27D" : "#8F5319");
+        Set("AttentionBrush", IsDark ? "#F1B45C" : "#C97A16");
+        Set("LinkBrush", IsDark ? "#B9B5FF" : "#4F4BC4");
+        Set("SuccessBackgroundBrush", IsDark ? "#263D2D" : "#E3F3E8");
+        Set("VeilBrush", IsDark ? "#73000000" : "#33202026");
         Set("ErrorTextBrush", IsDark ? "#FFAAA3" : "#A14343");
         Set("ScrollThumbBrush", IsDark ? "#565660" : "#B8B8C3");
         Set("ScrollThumbHoverBrush", IsDark ? "#73737F" : "#8D8D9A");

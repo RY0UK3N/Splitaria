@@ -26,7 +26,7 @@
         </Grid>
         <Grid Grid.Row="1" Margin="24,12,24,24">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Border Style="{StaticResource CardStyle}" Padding="24">
+            <Border Style="{StaticResource CardStyle}" Padding="4,2">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,0,8,0">
                 <TextBlock Text="Tema" FontWeight="SemiBold" />
@@ -52,8 +52,7 @@
 
                 <Separator Background="{DynamicResource SoftBorderBrush}" Margin="0,0,0,16" />
                 <TextBlock Text="Atualizações" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
-                <Border Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource SoftBorderBrush}"
-                        BorderThickness="1" CornerRadius="10" Padding="14,12">
+                <Border Background="{DynamicResource ControlBackgroundBrush}" CornerRadius="14" Padding="16,14">
                     <StackPanel>
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -66,14 +65,13 @@
                             <TextBlock x:Name="AvailableVersionText" Grid.Column="1" Text="Não verificada" />
                         </Grid>
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button x:Name="UpdateButton" Content="Verificar atualizações" Click="CheckUpdates_Click" />
-                            <Button Content="Abrir no GitHub" Margin="8,0,0,0" Click="OpenRepository_Click" />
+                            <Button x:Name="UpdateButton" Content="Verificar atualizações" Background="{DynamicResource SurfaceBrush}" Click="CheckUpdates_Click" />
+                            <Button Content="Abrir no GitHub" Margin="8,0,0,0" Background="{DynamicResource SurfaceBrush}" Click="OpenRepository_Click" />
                         </StackPanel>
                         <TextBlock x:Name="UpdateStatusText" FontSize="12" Foreground="{DynamicResource MutedTextBrush}"
                                    Margin="0,9,0,0" TextWrapping="Wrap" />
                         <Border x:Name="ReleaseNotesPanel" Margin="0,12,0,0" Padding="12"
-                                Background="{DynamicResource ControlBackgroundBrush}"
-                                BorderBrush="{DynamicResource SoftBorderBrush}" BorderThickness="1"
+                                Background="{DynamicResource SurfaceBrush}"
                                 CornerRadius="8" Visibility="Collapsed">
                             <StackPanel>
                                 <TextBlock x:Name="ReleaseNotesTitle" FontSize="12" FontWeight="SemiBold" />
@@ -86,7 +84,7 @@
                                 <TextBlock Text="Baixar e instalar" FontWeight="SemiBold"
                                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                             </Button>
-                            <Button Content="Notas da versão" Margin="8,0,0,0" Click="OpenReleaseNotes_Click" />
+                            <Button Content="Notas da versão" Margin="8,0,0,0" Background="{DynamicResource SurfaceBrush}" Click="OpenReleaseNotes_Click" />
                         </StackPanel>
                     </StackPanel>
                 </Border>

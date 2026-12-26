@@ -19,6 +19,7 @@ public sealed class AppSettings
     public bool IncludeSubfolders { get; set; } = true;
     public string? PhotoDestination { get; set; }
     public string? VideoDestination { get; set; }
+    public bool ShowAsList { get; set; }
     public bool HasWindowPlacement { get; set; }
     public double WindowWidth { get; set; } = 1040;
     public double WindowHeight { get; set; } = 680;

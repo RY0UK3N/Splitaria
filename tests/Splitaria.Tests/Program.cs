@@ -278,11 +278,16 @@ async Task TestEmbeddedDatesAsync()
     Check("Usa o horário local gravado pelo iPhone",
         MediaScanner.ResolveDate(apple, MediaKind.Video) == (new DateTime(2016, 2, 3, 23, 30, 0), DateSources.Recording));
 
+    var timed = await WriteVideoAsync("com-duracao.mp4", MovieHeader(recorded, seconds: 83));
+    Check("Lê a duração do vídeo", VideoDateReader.ReadDuration(timed) == TimeSpan.FromSeconds(83));
+    Check("Aceita vídeo sem duração", VideoDateReader.ReadDuration(plain) is null);
+
     var empty = await WriteVideoAsync("sem-data.mp4", MovieHeader(null));
     Check("Ignora data vazia no vídeo", MediaScanner.ResolveDate(empty, MediaKind.Video).Source == DateSources.Modified);
     var broken = Path.Combine(root, "quebrado.mp4");
     await File.WriteAllBytesAsync(broken, [0, 0, 0, 200, .. "moov"u8, 0, 0, 0, 1, .. "mvhd"u8]);
-    Check("Aceita vídeo danificado", MediaScanner.ResolveDate(broken, MediaKind.Video).Source == DateSources.Modified);
+    Check("Aceita vídeo danificado", MediaScanner.ResolveDate(broken, MediaKind.Video).Source == DateSources.Modified &&
+        VideoDateReader.ReadDuration(broken) is null);
 
     async Task<string> WriteVideoAsync(string name, params byte[][] movieContent)
     {
@@ -300,8 +305,8 @@ async Task TestEmbeddedDatesAsync()
         return bytes;
     }
 
-    static byte[] MovieHeader(DateTime? date) => Box("mvhd",
-        [0, 0, 0, 0, .. Number(date is { } value ? (long)(value - new DateTime(1904, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds : 0), .. new byte[92]]);
+    static byte[] MovieHeader(DateTime? date, int seconds = 0) => Box("mvhd",
+        [0, 0, 0, 0, .. Number(date is { } value ? (long)(value - new DateTime(1904, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds : 0), .. Number(0), .. Number(600), .. Number(seconds * 600L), .. new byte[80]]);
 
     static byte[] AppleMetadata(string date)
     {
