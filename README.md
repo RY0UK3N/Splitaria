@@ -36,7 +36,7 @@ atenção.
     <td width="33%"><h3>Duplicados sob controle</h3></td>
   </tr>
   <tr>
-    <td valign="top">Prioriza a data de captura e usa o nome do arquivo ou a modificação como alternativas.</td>
+    <td valign="top">Prioriza a data de captura das fotos e usa o nome do arquivo, a gravação do vídeo ou a modificação como alternativas.</td>
     <td valign="top">Permite visualizar, ordenar e selecionar fotos e vídeos antes da organização.</td>
     <td valign="top">Compara o conteúdo e avisa sobre repetições ou conflitos no destino.</td>
   </tr>
@@ -64,6 +64,7 @@ atenção.
 - Prévia integrada de fotos e vídeos, com visualização ampliada.
 - Controles de reprodução, tempo e áudio na visualização maior de vídeos.
 - Ordenação por arquivo, tipo, data, origem da data e situação.
+- Busca, filtros e correção de datas, uma a uma ou em grupo.
 - Seleção individual dos itens que realmente devem ser organizados.
 - Temas claro, escuro ou automático, acompanhando o Windows.
 - Resumo persistente com fotos, vídeos, itens ignorados, falhas e duração.

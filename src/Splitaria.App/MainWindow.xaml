@@ -206,18 +206,31 @@
 
                     <Border Grid.Row="0" BorderBrush="{DynamicResource SoftBorderBrush}" BorderThickness="0,0,0,1" Padding="20,16,20,13">
                         <Grid>
-                            <DockPanel>
-                                <StackPanel>
-                                    <TextBlock Text="Revisão dos arquivos" FontSize="18" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="SummaryText" Text="Escolha as pastas e analise para montar a prévia." FontSize="12" Foreground="{DynamicResource MutedTextBrush}" Margin="0,4,0,0" />
-                                </StackPanel>
-                            </DockPanel>
+                            <Grid.RowDefinitions><RowDefinition Height="34" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <TextBlock Text="Revisão dos arquivos" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <StackPanel x:Name="FilterPanel" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Hidden">
+                                <Grid Width="180" Margin="0,0,8,0">
+                                    <TextBox x:Name="SearchTextBox" Padding="10,6" ToolTip="Busca no nome, na pasta e na data" TextChanged="SearchTextBox_TextChanged" />
+                                    <TextBlock x:Name="SearchPlaceholder" Text="Buscar" FontSize="13" Margin="13,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource MutedTextBrush}" IsHitTestVisible="False" />
+                                </Grid>
+                                <ComboBox x:Name="FilterCombo" Width="170" Padding="11,6" SelectedIndex="0" SelectionChanged="FilterCombo_SelectionChanged">
+                                    <ComboBoxItem Content="Todos os arquivos" Tag="All" />
+                                    <ComboBoxItem Content="Só fotos" Tag="Photos" />
+                                    <ComboBoxItem Content="Só vídeos" Tag="Videos" />
+                                    <ComboBoxItem Content="Com alerta" Tag="Alerts" />
+                                    <ComboBoxItem Content="Data incerta" Tag="UncertainDate" ToolTip="Sem data na foto, no vídeo ou no nome" />
+                                    <ComboBoxItem Content="Não selecionados" Tag="NotSelected" />
+                                </ComboBox>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" x:Name="SummaryText" Text="Escolha as pastas e analise para montar a prévia." FontSize="12"
+                                       Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,6,0,0" />
                         </Grid>
                     </Border>
 
-                    <DataGrid Grid.Row="1" x:Name="FilesGrid" AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False"
+                    <DataGrid Grid.Row="1" x:Name="FilesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                               BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource SoftBorderBrush}"
-                              VerticalGridLinesBrush="Transparent" HeadersVisibility="Column" SelectionMode="Single"
+                              VerticalGridLinesBrush="Transparent" HeadersVisibility="Column" SelectionMode="Extended"
                               SelectionChanged="FilesGrid_SelectionChanged" RowHeight="46" ColumnHeaderHeight="38"
                               Background="{DynamicResource SurfaceBrush}" CanUserSortColumns="True"
                               ScrollViewer.HorizontalScrollBarVisibility="Auto">
@@ -368,7 +381,8 @@
                             </Border>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                 <TextBlock x:Name="SelectedNameText" Text="Nenhum arquivo selecionado" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,9" />
-                                <DockPanel Margin="0,3"><TextBlock Text="◷" Foreground="{DynamicResource MutedTextBrush}" Width="24" /><TextBlock x:Name="SelectedDateText" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" /></DockPanel>
+                                <DockPanel Margin="0,1"><Button x:Name="EditDateButton" DockPanel.Dock="Right" Content="Corrigir data" Padding="10,4" Margin="8,0,0,0" FontSize="12"
+                                            Visibility="Collapsed" Click="EditDate_Click" ToolTip="Use Ctrl ou Shift na lista para corrigir vários de uma vez" /><TextBlock Text="◷" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Width="24" /><TextBlock x:Name="SelectedDateText" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" /></DockPanel>
                                 <DockPanel Margin="0,3"><TextBlock Text="↖" Foreground="{DynamicResource MutedTextBrush}" Width="24" /><TextBlock x:Name="SelectedSourceText" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" /></DockPanel>
                                 <DockPanel Margin="0,3"><TextBlock Text="↘" Foreground="{DynamicResource MutedTextBrush}" Width="24" /><TextBlock x:Name="SelectedDestinationText" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" /></DockPanel>
                                 <DockPanel Margin="0,3"><TextBlock Text="◇" Foreground="{DynamicResource MutedTextBrush}" Width="24" /><TextBlock x:Name="SelectedDuplicateText" Foreground="{DynamicResource SuccessTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" /></DockPanel>
@@ -432,7 +446,7 @@
                             <Button Grid.Column="1" x:Name="CancelButton" Content="Cancelar" Visibility="Collapsed" MinWidth="190" Click="Cancel_Click" />
                             <Button Grid.Column="1" x:Name="OrganizeButton" Style="{StaticResource PrimaryButtonStyle}"
                                     IsEnabled="False" MinWidth="190" Click="Organize_Click">
-                                <TextBlock Text="Organizar selecionados" FontWeight="SemiBold"
+                                <TextBlock x:Name="OrganizeButtonText" Text="Organizar selecionados" FontWeight="SemiBold"
                                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                             </Button>
                         </Grid>
