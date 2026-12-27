@@ -1,5 +1,6 @@
 using LibVLCSharp.Shared;
 using Splitaria.Core;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
@@ -21,6 +22,8 @@ public partial class PreviewWindow : Window
     private bool _updatingTimeline;
     private bool _controlsReady;
     private bool _isClosing;
+    private readonly CancellationTokenSource _fetch = new();
+    private string? _temporaryVideo;
 
     public PreviewWindow(MediaItem item)
     {
@@ -54,12 +57,61 @@ public partial class PreviewWindow : Window
             VolumeSlider.Value = _videoPlayer.Volume;
             UpdateMuteLabel();
             _controlsReady = true;
-            LoadVideo(item.SourcePath);
+            if (item.Source is PortableFile portable) FetchAndLoadVideo(portable);
+            else LoadVideo(item.SourcePath);
         }
-        else LoadPhoto(item.SourcePath);
+        else LoadPhoto(item.Source);
     }
 
-    private void LoadPhoto(string path)
+    /// <summary>Traz o vídeo do celular para uma cópia provisória, apagada ao fechar a janela.</summary>
+    private async void FetchAndLoadVideo(PortableFile file)
+    {
+        LargeImage.Visibility = Visibility.Collapsed;
+        MuteButton.Visibility = VolumeSlider.Visibility = Visibility.Collapsed;
+        ErrorText.Text = "Trazendo o vídeo do celular…";
+        ErrorText.Visibility = Visibility.Visible;
+        var progress = new Progress<int>(percent => { if (!_isClosing && ErrorText.IsVisible) ErrorText.Text = $"Trazendo o vídeo do celular… {percent}%"; });
+        var path = Path.Combine(Path.GetTempPath(), $"splitaria-{Guid.NewGuid():N}{Path.GetExtension(file.Path)}");
+        _temporaryVideo = path;
+        try
+        {
+            await Task.Run(() => Fetch(file, path, progress, _fetch.Token));
+            if (_isClosing) return;
+            ErrorText.Visibility = Visibility.Collapsed;
+            LoadVideo(path);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (!_isClosing) ErrorText.Text = "Não foi possível trazer o vídeo. Confira se o celular está ligado e se há espaço no computador.";
+        }
+        finally { if (_isClosing) DeleteTemporaryVideo(); }
+    }
+
+    private static void Fetch(PortableFile file, string path, IProgress<int> progress, CancellationToken cancellationToken)
+    {
+        using var source = file.OpenRead();
+        using var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+        var buffer = new byte[1024 * 1024];
+        var lastPercent = 0;
+        int read;
+        while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            target.Write(buffer, 0, read);
+            var percent = (int)Math.Min(100, target.Length * 100 / Math.Max(file.Length, 1));
+            if (percent != lastPercent) progress.Report(lastPercent = percent);
+        }
+    }
+
+    private void DeleteTemporaryVideo()
+    {
+        if (_temporaryVideo is null) return;
+        try { File.Delete(_temporaryVideo); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private async void LoadPhoto(SourceFile file)
     {
         LargeVideo.Visibility = Visibility.Collapsed;
         VideoControlsPanel.Visibility = Visibility.Collapsed;
@@ -68,7 +120,8 @@ public partial class PreviewWindow : Window
         ErrorText.Visibility = Visibility.Collapsed;
         try
         {
-            LargeImage.Source = PhotoLoader.Load(path);
+            // Do celular a foto pode demorar; no computador, abrir na hora evita uma janela vazia.
+            LargeImage.Source = file is PortableFile ? await Task.Run(() => PhotoLoader.Load(file)) : PhotoLoader.Load(file);
         }
         catch
         {
@@ -338,6 +391,7 @@ public partial class PreviewWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _isClosing = true;
+        _fetch.Cancel();
         _controlsTimer.Stop();
         _settingsSaveTimer.Stop();
         _settings.Save();
@@ -355,6 +409,7 @@ public partial class PreviewWindow : Window
             _videoMedia = null;
             _videoPlayer.Dispose();
         }
+        DeleteTemporaryVideo();
         base.OnClosed(e);
     }
 }

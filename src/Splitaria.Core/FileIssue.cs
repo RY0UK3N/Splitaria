@@ -14,6 +14,7 @@ public sealed record FileIssue(string Path, string Reason)
 
     internal static FileIssue From(string path, Exception exception) => new(path, exception switch
     {
+        PortableSourceException => exception.Message,
         UnauthorizedAccessException or System.Security.SecurityException => "sem permissão de acesso",
         FileNotFoundException or DirectoryNotFoundException or DriveNotFoundException => "não encontrado",
         IOException { HResult: SharingViolation or LockViolation } => "em uso por outro programa",

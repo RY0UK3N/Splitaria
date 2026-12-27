@@ -2,21 +2,23 @@ using System.IO;
 
 namespace Splitaria.App;
 
-/// <summary>Disco, pen-drive ou cartão que pode ser lido por inteiro.</summary>
-internal sealed record DriveChoice(string Path, string Label);
+/// <summary>Celular, disco, pen-drive ou cartão que pode ser lido por inteiro.</summary>
+/// <param name="Source">Raiz do disco ou chave do celular.</param>
+internal sealed record DeviceChoice(string Source, string Label);
 
-internal static class DriveList
+internal static class DeviceList
 {
-    /// <summary>Lista os discos ligados agora. Pode demorar: um HD parado precisa voltar a girar.</summary>
-    public static IReadOnlyList<DriveChoice> Read()
+    /// <summary>Lista os aparelhos ligados agora, com os celulares primeiro. Pode demorar: um HD parado precisa voltar a girar.</summary>
+    public static IReadOnlyList<DeviceChoice> Read()
     {
         var windowsDrive = Path.GetPathRoot(Environment.SystemDirectory);
-        return DriveInfo.GetDrives()
+        var drives = DriveInfo.GetDrives()
             .Where(drive => drive.DriveType is DriveType.Removable or DriveType.Fixed && drive.IsReady)
             // Pen-drives e cartões primeiro; o disco do Windows, que raramente é o procurado, por último.
             .OrderBy(drive => drive.Name == windowsDrive ? 2 : drive.DriveType == DriveType.Removable ? 0 : 1)
             .ThenBy(drive => drive.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(drive => new DriveChoice(drive.Name, NameOf(drive))).ToArray();
+            .Select(drive => new DeviceChoice(drive.Name, NameOf(drive)));
+        return [.. PhoneSource.ReadConnected().Select(phone => new DeviceChoice(phone, PhoneSource.NameOf(phone))), .. drives];
     }
 
     /// <summary>Nome dado ao disco e a letra dele, como "Viagem (E:)".</summary>

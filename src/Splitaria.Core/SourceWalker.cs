@@ -4,9 +4,9 @@ namespace Splitaria.Core;
 
 /// <summary>
 /// Percorre as origens pasta por pasta, para que um erro em uma delas não esconda o conteúdo das outras.
-/// Em um disco inteiro, deixa de fora a lixeira, o Windows, os programas e as miniaturas de aplicativos.
+/// Em um disco ou celular inteiro, deixa de fora a lixeira, o Windows, os programas e as miniaturas de aplicativos.
 /// </summary>
-internal sealed class SourceWalker(ScanOptions options, List<FileIssue> issues, CancellationToken cancellationToken)
+internal sealed class SourceWalker(ScanOptions options, List<FileIssue> issues, IProgress<int>? found, CancellationToken cancellationToken)
 {
     private const FileAttributes RecallOnDataAccess = (FileAttributes)0x400000;
 
@@ -22,7 +22,36 @@ internal sealed class SourceWalker(ScanOptions options, List<FileIssue> issues, 
     private readonly HashSet<string> _destinations = new[] { options.PhotoDestination, options.VideoDestination }
         .Select(folder => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder))).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    public IEnumerable<string> EnumerateFiles() => options.SourceFolders.SelectMany(EnumerateFiles);
+    private int _found;
+
+    public IEnumerable<SourceFile> EnumerateFiles() => options.SourceFolders.SelectMany(EnumerateFiles)
+        .Distinct(StringComparer.OrdinalIgnoreCase).Select(path => (SourceFile)new LocalFile(path))
+        .Concat((options.PortableSources ?? []).SelectMany(EnumerateFiles));
+
+    private IEnumerable<SourceFile> EnumerateFiles(IPortableSource source)
+    {
+        var pending = new Queue<PortableFolder>([source.Open()]);
+        while (pending.TryDequeue(out var folder))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PortableListing listing;
+            try { listing = folder.Read(cancellationToken); }
+            catch (Exception ex) when (FileIssue.IsFileError(ex))
+            {
+                issues.Add(FileIssue.From(folder.Path, ex));
+                continue;
+            }
+            if (listing.IsIncomplete) issues.Add(new FileIssue(folder.Path, "parte desta pasta não pôde ser lida"));
+            foreach (var child in listing.Folders)
+                if (!IsAppFolder(Path.GetFileName(child.Path), Path.GetFileName(folder.Path))) pending.Enqueue(child);
+            foreach (var file in listing.Files)
+            {
+                if (IsMacMetadata(file.Path) || !MediaScanner.TryGetKind(file.Path, out _)) continue;
+                found?.Report(++_found);
+                yield return file;
+            }
+        }
+    }
 
     private IEnumerable<string> EnumerateFiles(string source)
     {
@@ -51,8 +80,7 @@ internal sealed class SourceWalker(ScanOptions options, List<FileIssue> issues, 
             }
             foreach (var file in files)
             {
-                // O macOS cria um "._foto.jpg" ao lado de cada foto em pen-drives; ele não contém imagem.
-                if (file.Name.StartsWith("._", StringComparison.Ordinal) || !MediaScanner.TryGetKind(file.Name, out _)) continue;
+                if (IsMacMetadata(file.Name) || !MediaScanner.TryGetKind(file.Name, out _)) continue;
                 // Ler um disco inteiro não pode baixar a nuvem toda sem o usuário pedir.
                 if (isWholeDrive && file.Attributes.HasFlag(RecallOnDataAccess))
                     issues.Add(new FileIssue(file.FullName, "está só na nuvem; para incluir, adicione a pasta dele"));
@@ -66,14 +94,22 @@ internal sealed class SourceWalker(ScanOptions options, List<FileIssue> issues, 
 
     private static bool IsSystemOrProgram(DirectoryInfo folder, bool isAtRoot)
     {
-        // Pontos escondem miniaturas e lixeiras de celulares e do macOS, como ".thumbnails" e ".Trashes".
-        if (folder.Name.StartsWith('.') || ProgramFolders.Contains(folder.Name)) return true;
+        if (IsAppFolder(folder.Name, folder.Parent?.Name)) return true;
         if (isAtRoot && SystemRootFolders.Contains(folder.Name)) return true;
-        // Dados internos de aplicativos no cartão do celular; "Android\media" guarda as fotos do WhatsApp e continua.
-        if (folder.Name.ToLowerInvariant() is "data" or "obb" && string.Equals(folder.Parent?.Name, "Android", StringComparison.OrdinalIgnoreCase)) return true;
         // Oculta e de sistema ao mesmo tempo: lixeira, "System Volume Information" e atalhos internos do Windows.
         return folder.Attributes.HasFlag(FileAttributes.System | FileAttributes.Hidden);
     }
+
+    private static bool IsAppFolder(string name, string? parentName)
+    {
+        // Pontos escondem miniaturas e lixeiras de celulares e do macOS, como ".thumbnails" e ".Trashes".
+        if (name.StartsWith('.') || ProgramFolders.Contains(name)) return true;
+        // Dados internos de aplicativos; "Android\media" guarda as fotos do WhatsApp e continua.
+        return name.ToLowerInvariant() is "data" or "obb" && string.Equals(parentName, "Android", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>O macOS cria um "._foto.jpg" ao lado de cada foto em pen-drives e cartões; ele não contém imagem.</summary>
+    private static bool IsMacMetadata(string path) => Path.GetFileName(path).StartsWith("._", StringComparison.Ordinal);
 
     // Pastas internas do Windows, como "System Volume Information", são sempre bloqueadas e não têm fotos do usuário.
     private static bool IsSystemFolder(DirectoryInfo folder)

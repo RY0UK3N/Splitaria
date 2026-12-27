@@ -116,19 +116,36 @@ internal static class ThumbnailLoader
 
     private static Thumbnail Create(MediaItem item)
     {
+        if (item.Source is PortableFile portable)
+            // A miniatura dos celulares é pequena e vem sem rotação: para fotos, serve só de reserva.
+            return new Thumbnail((item.Kind == MediaKind.Photo ? FromFile(item) : null) ?? FromDevice(portable), null);
         if (item.Kind == MediaKind.Video)
             return new Thumbnail(FromWindows(item.SourcePath), VideoDateReader.ReadDuration(item.SourcePath));
         // A miniatura do Windows perde a transparência, que viraria fundo preto.
         var mayBeTransparent = Path.GetExtension(item.SourcePath).ToLowerInvariant() is ".png" or ".gif" or ".webp";
         return new Thumbnail(mayBeTransparent
-            ? FromFile(item.SourcePath) ?? FromWindows(item.SourcePath)
-            : FromWindows(item.SourcePath) ?? FromFile(item.SourcePath), null);
+            ? FromFile(item) ?? FromWindows(item.SourcePath)
+            : FromWindows(item.SourcePath) ?? FromFile(item), null);
     }
 
-    private static BitmapSource? FromFile(string path)
+    private static BitmapSource? FromFile(MediaItem item)
     {
-        try { return PhotoLoader.Load(path, Side); }
+        try { return PhotoLoader.Load(item.Source, Side); }
         // Arquivos danificados geram erros variados do Windows; a miniatura mostra o nome no lugar da imagem.
+        catch (Exception) { return null; }
+    }
+
+    private static BitmapSource? FromDevice(PortableFile file)
+    {
+        try
+        {
+            using var remote = file.OpenThumbnail();
+            if (remote is null) return null;
+            using var memory = new MemoryStream();
+            remote.CopyTo(memory);
+            memory.Position = 0;
+            return PhotoLoader.Load(memory, Side);
+        }
         catch (Exception) { return null; }
     }
 

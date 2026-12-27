@@ -17,6 +17,7 @@
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <local:FolderNameConverter x:Key="FolderName" />
+        <local:FolderDetailConverter x:Key="FolderDetail" />
         <Style x:Key="FieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
         </Style>
@@ -90,7 +91,7 @@
                     <Button Style="{StaticResource PrimaryButtonStyle}" Margin="5,0" Padding="28,14" Click="ChooseSource_Click">
                         <TextBlock Text="Escolher pastas" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
-                    <Button Content="Escolher aparelho" Margin="5,0" Padding="24,14" ToolTip="Pen-drive, cartão ou HD" Click="ChooseDevice_Click" />
+                    <Button Content="Escolher aparelho" Margin="5,0" Padding="24,14" ToolTip="Celular, câmera, pen-drive, cartão ou HD" Click="ChooseDevice_Click" />
                 </StackPanel>
             </StackPanel>
         </Border>
@@ -371,7 +372,7 @@
                                                 </Button>
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Converter={StaticResource FolderName}}" FontSize="13" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding Mode=OneWay}" Style="{StaticResource PathTextStyle}" Margin="0,2,0,0" />
+                                                    <TextBlock Text="{Binding Mode=OneWay, Converter={StaticResource FolderDetail}}" Style="{StaticResource PathTextStyle}" Margin="0,2,0,0" />
                                                 </StackPanel>
                                             </DockPanel>
                                         </DataTemplate>
@@ -380,7 +381,7 @@
                             </ScrollViewer>
                             <StackPanel Orientation="Horizontal" Margin="-10,4,0,8">
                                 <Button Style="{StaticResource LinkButtonStyle}" Content="Adicionar pasta" Margin="0" Click="ChooseSource_Click" />
-                                <Button Style="{StaticResource LinkButtonStyle}" Content="Adicionar aparelho" Margin="0" ToolTip="Pen-drive, cartão ou HD" Click="ChooseDevice_Click" />
+                                <Button Style="{StaticResource LinkButtonStyle}" Content="Adicionar aparelho" Margin="0" ToolTip="Celular, câmera, pen-drive, cartão ou HD" Click="ChooseDevice_Click" />
                             </StackPanel>
                             <CheckBox x:Name="SubfoldersCheckBox" Content="Incluir subpastas" IsChecked="True" />
                         </StackPanel>

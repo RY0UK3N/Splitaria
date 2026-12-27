@@ -13,6 +13,8 @@ public sealed record OrganizationResult(int CopiedPhotos, int CopiedVideos, int 
 
 public sealed class MediaOrganizer
 {
+    private const int CopyBufferSize = 1024 * 1024;
+
     /// <summary>Ao cancelar, devolve o que já foi copiado em vez de lançar uma exceção.</summary>
     public async Task<OrganizationResult> CopyAsync(IReadOnlyList<MediaItem> items, DuplicateAction duplicateAction,
         IProgress<(int Current, int Total)>? progress = null, CancellationToken cancellationToken = default)
@@ -34,7 +36,7 @@ public sealed class MediaOrganizer
                 if (target is not { } resolved) skipped++;
                 else
                 {
-                    await CopyFileAsync(item.SourcePath, resolved.Path, resolved.Overwrite, cancellationToken);
+                    await CopyFileAsync(item.Source, resolved.Path, resolved.Overwrite, cancellationToken);
                     written.Add(resolved.Path);
                     if (item.Kind == MediaKind.Photo) copiedPhotos++;
                     else copiedVideos++;
@@ -63,29 +65,31 @@ public sealed class MediaOrganizer
         var approvedReplacement = action == DuplicateAction.Replace && !written.Contains(destination)
             && item.DuplicateKind is DuplicateKind.IdenticalAtDestination or DuplicateKind.NameConflictAtDestination;
         if (approvedReplacement)
-            return Path.GetFullPath(item.SourcePath).Equals(Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase)
+            return item.Source is LocalFile && Path.GetFullPath(item.SourcePath).Equals(Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase)
                 ? null : (destination, true);
 
         // O destino foi ocupado depois da análise: ignora se for o mesmo conteúdo, senão preserva os dois.
-        return FileComparer.AreEqual(item.SourcePath, destination, cancellationToken) ? null : (GetAvailableName(destination, planned), false);
+        return FileComparer.AreEqual(item.Source, destination, cancellationToken) ? null : (GetAvailableName(destination, planned), false);
     }
 
     /// <summary>Grava em um arquivo temporário e só assume o nome final quando a cópia está completa.</summary>
-    private static async Task CopyFileAsync(string sourcePath, string destinationPath, bool overwrite, CancellationToken cancellationToken)
+    private static async Task CopyFileAsync(SourceFile file, string destinationPath, bool overwrite, CancellationToken cancellationToken)
     {
         var folder = Path.GetDirectoryName(destinationPath)!;
         Directory.CreateDirectory(folder);
         var temporaryPath = Path.Combine(folder, $".splitaria-{Guid.NewGuid():N}.tmp");
         try
         {
-            await using (var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
+            await using (var source = await Task.Run(file.OpenRead, cancellationToken))
             await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
             {
-                await source.CopyToAsync(temporary, cancellationToken);
+                await source.CopyToAsync(temporary, CopyBufferSize, cancellationToken);
+                if (file is PortableFile portable && temporary.Length < portable.Length)
+                    throw new PortableSourceException("o celular enviou o arquivo incompleto");
                 // Antes de descartar o arquivo antigo, garante que o novo chegou ao disco.
                 if (overwrite) temporary.Flush(true);
             }
-            File.SetLastWriteTime(temporaryPath, File.GetLastWriteTime(sourcePath));
+            if (file.LastWriteTime is { } lastWriteTime) File.SetLastWriteTime(temporaryPath, lastWriteTime);
             File.Move(temporaryPath, destinationPath, overwrite);
         }
         catch

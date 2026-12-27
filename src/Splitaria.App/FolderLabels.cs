@@ -10,7 +10,8 @@ internal static class FolderLabels
 {
     public static string NameOf(string path)
     {
-        if (path.Length == 3 && ScanOptions.IsWholeDrive(path)) return DriveList.NameOf(path);
+        if (PhoneSource.IsKey(path)) return PhoneSource.NameOf(path);
+        if (path.Length == 3 && ScanOptions.IsWholeDrive(path)) return DeviceList.NameOf(path);
         var trimmed = Path.TrimEndingDirectorySeparator(path);
         // No disco estas pastas se chamam Pictures e Videos, mas o Windows mostra o nome traduzido.
         if (IsSpecial(trimmed, Environment.SpecialFolder.MyPictures)) return "Imagens";
@@ -32,6 +33,15 @@ internal static class FolderLabels
 
     private static bool IsSpecial(string path, Environment.SpecialFolder folder) =>
         string.Equals(path, Environment.GetFolderPath(folder), StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>Segunda linha de cada origem: o caminho da pasta ou, sem um caminho para mostrar, o tipo do aparelho.</summary>
+public sealed class FolderDetailConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is not string path ? "" : PhoneSource.IsKey(path) ? "Celular ou câmera" : path;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
 public sealed class FolderNameConverter : IValueConverter

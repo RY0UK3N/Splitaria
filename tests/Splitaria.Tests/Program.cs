@@ -6,6 +6,9 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 
+// JPEG de 8x8 com data de captura em 10/05/2019 14:30.
+const string SamplePhoto = "/9j/4AAQSkZJRgABAQAAAQABAAD/4QBIRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAZADAAIAAAAUAAAALAAAAAAyMDE5OjA1OjEwIDE0OjMwOjAwAP/bAEMAEAsMDgwKEA4NDhIREBMYKBoYFhYYMSMlHSg6Mz08OTM4N0BIXE5ARFdFNzhQbVFXX2JnaGc+TXF5cGR4XGVnY//bAEMBERISGBUYLxoaL2NCOEJjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY//AABEIAAgACAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AKVFFFe8Zn//2Q==";
+
 var failures = new List<string>();
 // O app é usado no Windows em português, em que 10/05 significa 10 de maio.
 CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
@@ -86,6 +89,7 @@ try
     await TestEmbeddedDatesAsync();
     await TestChangeDateAsync(scanner, organizer);
     await TestWholeDriveAsync(scanner);
+    await TestPhoneAsync(scanner, organizer);
 }
 finally
 {
@@ -263,9 +267,8 @@ async Task TestEmbeddedDatesAsync()
 {
     var root = Path.Combine(testRoot, "dates");
     Directory.CreateDirectory(root);
-    // JPEG de 8x8 com data de captura em 10/05/2019 14:30.
     var photo = Path.Combine(root, "foto.jpg");
-    await File.WriteAllBytesAsync(photo, Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/4QBIRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAZADAAIAAAAUAAAALAAAAAAyMDE5OjA1OjEwIDE0OjMwOjAwAP/bAEMAEAsMDgwKEA4NDhIREBMYKBoYFhYYMSMlHSg6Mz08OTM4N0BIXE5ARFdFNzhQbVFXX2JnaGc+TXF5cGR4XGVnY//bAEMBERISGBUYLxoaL2NCOEJjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY//AABEIAAgACAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AKVFFFe8Zn//2Q=="));
+    await File.WriteAllBytesAsync(photo, Convert.FromBase64String(SamplePhoto));
     Check("Não troca dia e mês da data de captura",
         MediaScanner.ResolveDate(photo, MediaKind.Photo) == (new DateTime(2019, 5, 10, 14, 30, 0), DateSources.Capture));
 
@@ -343,6 +346,53 @@ async Task TestChangeDateAsync(MediaScanner scanner, MediaOrganizer organizer)
     Check("Não altera o original", File.GetLastWriteTime(Path.Combine(root, "in", "a", "scan.jpg")) == new DateTime(2026, 5, 10));
 }
 
+async Task TestPhoneAsync(MediaScanner scanner, MediaOrganizer organizer)
+{
+    var output = Path.Combine(testRoot, "phone");
+    var jpeg = Convert.FromBase64String(SamplePhoto);
+    // Em um HEIC, o bloco EXIF vem depois de um cabeçalho e de uma lista que também cita "Exif".
+    var exifStart = jpeg.AsSpan().IndexOf("Exif\0\0"u8);
+    byte[] heic = [.. Box("ftyp", "heic"u8.ToArray()), .. "infeExif\0"u8, .. new byte[70_000], .. jpeg.AsSpan(exifStart, 200)];
+    var modified = new DateTime(2026, 1, 2, 8, 0, 0);
+    var captured = new DateTime(2019, 5, 10, 14, 30, 0);
+    var camera = new FakeFolder("Celular/Memória/DCIM/Camera",
+        File("IMG_1.jpg", jpeg), File("IMG_1.HEIC", heic), File("20260304_101500.mp4", [1, 2, 3]), File("MOV_9.mov", [4, 5], capture: modified.AddYears(-3)),
+        File("sem-data.png", [6]), File("notas.txt", [7]));
+    var phone = new FakePhone(new FakeFolder("Celular", new FakeFolder("Celular/Memória",
+        new FakeFolder("Celular/Memória/DCIM", camera, new FakeFolder("Celular/Memória/DCIM/.thumbnails", File("mini.jpg", jpeg))),
+        new FakeFolder("Celular/Memória/Android", new FakeFolder("Celular/Memória/Android/data", File("app.jpg", jpeg)),
+            new FakeFolder("Celular/Memória/Android/media", File("IMG-20260203-WA0001.jpg", [8]))),
+        new FakeFolder("Celular/Memória/Quebrada") { Fails = true })));
+    var options = new ScanOptions([], output, output, PortableSources: [phone]);
+
+    var result = await scanner.ScanAsync(options);
+    var byName = result.Items.ToDictionary(item => item.Name);
+    Check("Lê o celular inteiro, sem miniaturas nem dados de aplicativos", byName.Keys.Order(StringComparer.Ordinal).SequenceEqual(
+        new[] { "20260304_101500.mp4", "IMG-20260203-WA0001.jpg", "IMG_1.HEIC", "IMG_1.jpg", "MOV_9.mov", "sem-data.png" }.Order(StringComparer.Ordinal)));
+    Check("Avisa sobre pasta do celular que falhou", result.Issues.Count == 1 && result.Issues[0].Path.EndsWith("Quebrada"));
+    Check("Lê a data de captura no JPEG e no HEIC do celular", new[] { "IMG_1.jpg", "IMG_1.HEIC" }.All(name =>
+        byName[name].Date == captured && byName[name].DateSource == DateSources.Capture));
+    Check("Usa a data informada pelo celular nos vídeos sem data no nome", byName["MOV_9.mov"] is { DateSource: DateSources.Device, HasUncertainDate: false } &&
+        byName["20260304_101500.mp4"].DateSource == DateSources.FileName);
+    Check("Pede conferência quando só há a data de modificação", byName["sem-data.png"].HasUncertainDate);
+
+    var copied = await organizer.CopyAsync(result.Items, DuplicateAction.Skip);
+    var copyPath = byName["IMG_1.jpg"].DestinationPath;
+    Check("Copia do celular", copied.Copied == 6 && (await System.IO.File.ReadAllBytesAsync(copyPath)).SequenceEqual(jpeg) &&
+        System.IO.File.GetLastWriteTime(copyPath) == modified);
+    var again = await scanner.ScanAsync(options);
+    Check("Reconhece o que já veio do celular", again.Items.All(item => item is { DuplicateKind: DuplicateKind.IdenticalAtDestination, IsSelected: false }));
+
+    var truncated = new FakePhone(new FakeFolder("Celular", new FakeFile("Celular/IMG_20260506.jpg", [1, 2, 3], modified, null, reportedLength: 9)));
+    var truncatedItems = (await scanner.ScanAsync(options with { PortableSources = [truncated] })).Items;
+    var failed = await organizer.CopyAsync(truncatedItems, DuplicateAction.Skip);
+    Check("Não deixa arquivo incompleto quando o celular é desligado", failed is { Copied: 0, Failed: 1 } &&
+        !System.IO.File.Exists(truncatedItems[0].DestinationPath) && Directory.GetFiles(output, "*.tmp", SearchOption.AllDirectories).Length == 0);
+
+    FakeFile File(string name, byte[] content, DateTime? capture = null) => new($"Celular/Memória/DCIM/Camera/{name}", content, modified, capture);
+    static byte[] Box(string type, byte[] content) => [0, 0, 0, (byte)(content.Length + 8), .. Encoding.Latin1.GetBytes(type), .. content];
+}
+
 async Task TestWholeDriveAsync(MediaScanner scanner)
 {
     var root = Path.Combine(testRoot, "drive");
@@ -395,4 +445,24 @@ void Check(string name, bool condition)
 sealed class ImmediateProgress(Action<(int Current, int Total)> report) : IProgress<(int Current, int Total)>
 {
     public void Report((int Current, int Total) value) => report(value);
+}
+
+sealed class FakePhone(FakeFolder root) : IPortableSource
+{
+    public PortableFolder Open() => root;
+}
+
+sealed class FakeFolder(string path, params object[] children) : PortableFolder(path)
+{
+    public bool Fails { get; init; }
+    public override PortableListing Read(CancellationToken cancellationToken) => Fails
+        ? throw new PortableSourceException("falhou")
+        : new([.. children.OfType<PortableFolder>()], [.. children.OfType<PortableFile>()]);
+}
+
+sealed class FakeFile(string path, byte[] content, DateTime modified, DateTime? capture, long? reportedLength = null)
+    : PortableFile(path, reportedLength ?? content.Length, modified, capture)
+{
+    public override Stream OpenRead() => new MemoryStream(content, false);
+    public override Stream? OpenThumbnail() => null;
 }

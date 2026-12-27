@@ -49,7 +49,7 @@ atenção.
 
 ## Adicione, revise, organize
 
-1. Adicione uma ou mais pastas de origem.
+1. Adicione pastas ou aparelhos inteiros: celular, câmera, pen-drive, cartão ou HD.
 2. Escolha onde salvar Fotos e Vídeos — ou mantenha as pastas padrão do Windows.
 3. Clique em **Analisar**.
 4. Confira datas, destinos, duplicados e seleção.
@@ -61,6 +61,8 @@ atenção.
 
 ## Feito para revisar com calma
 
+- Leitura de celulares Android e iPhone pelo cabo, sem alterar nada neles.
+- Discos inteiros sem lixeira, arquivos do sistema, programas nem miniaturas.
 - Miniaturas agrupadas por mês ou lista detalhada, como preferir.
 - Prévia integrada de fotos e vídeos, com visualização ampliada.
 - Controles de reprodução, tempo e áudio na visualização maior de vídeos.
@@ -136,7 +138,7 @@ versionadas.
 
 O projeto utiliza **C#**, **WPF** e **.NET 10**. A reprodução e a visualização de
 vídeos utilizam **LibVLCSharp** e **libVLC**, enquanto o instalador para Windows
-é gerado com **Inno Setup**. Os códigos-fonte estão organizados em [`src/`](src/),
+é gerado com **Inno Setup**. Celulares são lidos com **MediaDevices**. Os códigos-fonte estão organizados em [`src/`](src/),
 com testes em [`tests/`](tests/) e ferramentas de compilação em
 [`scripts/`](scripts/).
 

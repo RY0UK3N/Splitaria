@@ -7,7 +7,8 @@ public sealed record ScanOptions(
     string PhotoDestination,
     string VideoDestination,
     bool IncludeSubfolders = true,
-    FolderPattern FolderPattern = FolderPattern.YearAndNamedMonth)
+    FolderPattern FolderPattern = FolderPattern.YearAndNamedMonth,
+    IReadOnlyCollection<IPortableSource>? PortableSources = null)
 {
     /// <summary>Indica se a origem é um disco, pen-drive ou cartão inteiro, e não uma pasta.</summary>
     public static bool IsWholeDrive(string folder) =>
