@@ -6,6 +6,8 @@ namespace Splitaria.Core;
 internal static class FileComparer
 {
     private const int BufferSize = 1024 * 1024;
+    /// <summary>Pen-drives e cartões guardam a data com precisão de dois segundos.</summary>
+    private static readonly TimeSpan DateTolerance = TimeSpan.FromSeconds(2);
 
     public static string ComputeHash(SourceFile file, CancellationToken cancellationToken)
     {
@@ -23,8 +25,8 @@ internal static class FileComparer
 
     /// <summary>
     /// Compara byte a byte e para na primeira diferença. Um arquivo existente que não pode ser lido
-    /// é tratado como diferente, para nunca descartar a origem. Em um celular, compara o tamanho e o começo,
-    /// que inclui a data ao segundo: ler tudo pelo cabo demoraria tanto quanto copiar de novo.
+    /// é tratado como diferente, para nunca descartar a origem. De um celular, uma cópia com o mesmo tamanho
+    /// e a mesma data de modificação basta: ler tudo pelo cabo demoraria tanto quanto copiar de novo.
     /// </summary>
     public static bool AreEqual(SourceFile source, string existing, CancellationToken cancellationToken)
     {
@@ -35,6 +37,7 @@ internal static class FileComparer
         {
             var portable = source as PortableFile;
             if (portable is not null && portable.Length != existingStream.Length) return false;
+            if (portable?.LastWriteTime is { } modified && (File.GetLastWriteTime(existing) - modified).Duration() <= DateTolerance) return true;
             using var sourceStream = source.OpenRead();
             if (portable is null && sourceStream.Length != existingStream.Length) return false;
             var sourceBuffer = new byte[BufferSize];
@@ -47,7 +50,7 @@ internal static class FileComparer
                 try { existingRead = existingStream.ReadAtLeast(existingBuffer, BufferSize, throwOnEndOfStream: false); }
                 catch (IOException) { return false; }
                 if (!sourceBuffer.AsSpan(0, sourceRead).SequenceEqual(existingBuffer.AsSpan(0, existingRead))) return false;
-                if (sourceRead < BufferSize || portable is not null) return true;
+                if (sourceRead < BufferSize) return true;
             }
         }
     }

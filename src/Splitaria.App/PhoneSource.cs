@@ -70,7 +70,7 @@ internal sealed class PhoneSource(string id, string name) : IPortableSource
     private Stream OpenFile(Func<Stream> open)
     {
         // Sem isto, um cabo solto no meio da cópia faria cada arquivo restante esperar a sua própria falha.
-        if (Volatile.Read(ref _consecutiveFailures) >= MaximumFailures) throw CreateLostException(null);
+        if (Volatile.Read(ref _consecutiveFailures) >= MaximumFailures) throw CreateLostException(null, isConnectionLost: true);
         _transfer.Wait();
         try { return new TransferStream(this, Attempt(open)); }
         catch
@@ -91,12 +91,14 @@ internal sealed class PhoneSource(string id, string name) : IPortableSource
         // A biblioteca e os drivers de cada fabricante sinalizam a mesma falha com exceções diferentes.
         catch (Exception ex)
         {
-            Interlocked.Increment(ref _consecutiveFailures);
-            throw CreateLostException(ex);
+            var isConnectionLost = Interlocked.Increment(ref _consecutiveFailures) >= MaximumFailures;
+            throw CreateLostException(ex, isConnectionLost);
         }
     }
 
-    private static PortableSourceException CreateLostException(Exception? cause) => new("o celular foi desligado ou não respondeu", cause);
+    private static PortableSourceException CreateLostException(Exception? cause, bool isConnectionLost) => isConnectionLost
+        ? new("O celular parou de responder. Desconecte e conecte o cabo, desbloqueie a tela, permita a transferência de arquivos e tente de novo.", cause) { IsConnectionLost = true }
+        : new("o celular não entregou o arquivo", cause);
 
     private sealed class Folder(PhoneSource source, MediaDirectoryInfo directory, string path) : PortableFolder(path)
     {
@@ -107,7 +109,7 @@ internal sealed class PhoneSource(string id, string name) : IPortableSource
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 try { return CreateListing(directory.EnumerateFileSystemInfos(), true, cancellationToken); }
-                catch (Exception fallback) when (fallback is not OperationCanceledException) { throw CreateLostException(fallback); }
+                catch (Exception fallback) when (fallback is not OperationCanceledException) { throw CreateLostException(fallback, isConnectionLost: false); }
             }
         }
 
@@ -144,17 +146,27 @@ internal sealed class PhoneSource(string id, string name) : IPortableSource
         }
     }
 
-    /// <summary>Lê um arquivo do celular e libera o aparelho para o próximo quando é fechado.</summary>
+    /// <summary>
+    /// Lê um arquivo do celular e libera o aparelho para o próximo quando é fechado. Fechar no meio travaria a conexão
+    /// de alguns aparelhos até o cabo ser religado; por isso o resto é lido e descartado em segundo plano.
+    /// </summary>
     private sealed class TransferStream(PhoneSource source, Stream inner) : Stream
     {
         private bool _isClosed;
+        private bool _isFinished;
 
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override int Read(byte[] buffer, int offset, int count) => source.Attempt(() => inner.Read(buffer, offset, count));
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = 0;
+            try { read = source.Attempt(() => inner.Read(buffer, offset, count)); }
+            finally { _isFinished = read == 0; }
+            return read;
+        }
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
@@ -165,11 +177,26 @@ internal sealed class PhoneSource(string id, string name) : IPortableSource
             if (disposing && !_isClosed)
             {
                 _isClosed = true;
-                try { inner.Dispose(); }
-                catch (Exception) { }
-                finally { source._transfer.Release(); }
+                if (_isFinished) Finish();
+                else Task.Run(() =>
+                {
+                    try
+                    {
+                        var buffer = new byte[1024 * 1024];
+                        while (inner.Read(buffer, 0, buffer.Length) > 0) { }
+                    }
+                    catch (Exception) { }
+                    Finish();
+                });
             }
             base.Dispose(disposing);
+        }
+
+        private void Finish()
+        {
+            try { inner.Dispose(); }
+            catch (Exception) { }
+            finally { source._transfer.Release(); }
         }
     }
 }

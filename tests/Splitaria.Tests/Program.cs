@@ -389,6 +389,12 @@ async Task TestPhoneAsync(MediaScanner scanner, MediaOrganizer organizer)
     Check("Não deixa arquivo incompleto quando o celular é desligado", failed is { Copied: 0, Failed: 1 } &&
         !System.IO.File.Exists(truncatedItems[0].DestinationPath) && Directory.GetFiles(output, "*.tmp", SearchOption.AllDirectories).Length == 0);
 
+    var lost = new FakePhone(new FakeFolder("Celular", new FakeFile("Celular/a.jpg", [], modified, null) { IsLost = true }, File("20260304.jpg", [1])));
+    var stopped = false;
+    try { await scanner.ScanAsync(options with { PortableSources = [lost] }); }
+    catch (PortableSourceException ex) { stopped = ex.IsConnectionLost; }
+    Check("Interrompe a análise quando o celular para de responder", stopped);
+
     FakeFile File(string name, byte[] content, DateTime? capture = null) => new($"Celular/Memória/DCIM/Camera/{name}", content, modified, capture);
     static byte[] Box(string type, byte[] content) => [0, 0, 0, (byte)(content.Length + 8), .. Encoding.Latin1.GetBytes(type), .. content];
 }
@@ -463,6 +469,7 @@ sealed class FakeFolder(string path, params object[] children) : PortableFolder(
 sealed class FakeFile(string path, byte[] content, DateTime modified, DateTime? capture, long? reportedLength = null)
     : PortableFile(path, reportedLength ?? content.Length, modified, capture)
 {
-    public override Stream OpenRead() => new MemoryStream(content, false);
+    public bool IsLost { get; init; }
+    public override Stream OpenRead() => IsLost ? throw new PortableSourceException("parou") { IsConnectionLost = true } : new MemoryStream(content, false);
     public override Stream? OpenThumbnail() => null;
 }

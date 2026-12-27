@@ -14,6 +14,8 @@ internal static class DeviceList
         var windowsDrive = Path.GetPathRoot(Environment.SystemDirectory);
         var drives = DriveInfo.GetDrives()
             .Where(drive => drive.DriveType is DriveType.Removable or DriveType.Fixed && drive.IsReady)
+            // O Google Drive se apresenta como disco, mas lê-lo por inteiro baixaria a nuvem toda.
+            .Where(drive => !drive.VolumeLabel.StartsWith("Google Drive", StringComparison.OrdinalIgnoreCase))
             // Pen-drives e cartões primeiro; o disco do Windows, que raramente é o procurado, por último.
             .OrderBy(drive => drive.Name == windowsDrive ? 2 : drive.DriveType == DriveType.Removable ? 0 : 1)
             .ThenBy(drive => drive.Name, StringComparer.OrdinalIgnoreCase)

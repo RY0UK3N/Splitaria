@@ -17,7 +17,7 @@ public sealed class LocalFile(string path) : SourceFile(path)
     public override Stream OpenRead() => new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.Read, 0, FileOptions.SequentialScan);
 }
 
-/// <summary>Foto ou vídeo em um celular ligado pelo cabo, lido do início ao fim: o Windows não permite saltar para o meio.</summary>
+/// <summary>Foto ou vídeo em um celular ligado pelo cabo, lido do início ao fim: não dá para saltar para o meio.</summary>
 public abstract class PortableFile(string path, long length, DateTime? lastWriteTime, DateTime? captureTime) : SourceFile(path)
 {
     public long Length { get; } = length;
@@ -46,4 +46,8 @@ public interface IPortableSource
 }
 
 /// <summary>Falha de comunicação com um celular; a mensagem é mostrada ao usuário.</summary>
-public sealed class PortableSourceException(string message, Exception? innerException = null) : IOException(message, innerException);
+public sealed class PortableSourceException(string message, Exception? innerException = null) : IOException(message, innerException)
+{
+    /// <summary>O aparelho parou de responder, e insistir nos outros arquivos não adianta.</summary>
+    public bool IsConnectionLost { get; init; }
+}

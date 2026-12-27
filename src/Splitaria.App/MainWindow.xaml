@@ -91,7 +91,7 @@
                     <Button Style="{StaticResource PrimaryButtonStyle}" Margin="5,0" Padding="28,14" Click="ChooseSource_Click">
                         <TextBlock Text="Escolher pastas" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
-                    <Button Content="Escolher aparelho" Margin="5,0" Padding="24,14" ToolTip="Celular, câmera, pen-drive, cartão ou HD" Click="ChooseDevice_Click" />
+                    <Button Content="Escolher aparelho" Background="{DynamicResource SurfaceBrush}" Margin="5,0" Padding="24,14" ToolTip="Celular, câmera, pen-drive, cartão ou HD" Click="ChooseDevice_Click" />
                 </StackPanel>
             </StackPanel>
         </Border>

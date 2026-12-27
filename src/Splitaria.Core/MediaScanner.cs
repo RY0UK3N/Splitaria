@@ -22,6 +22,7 @@ public sealed partial class MediaScanner
         var issues = new List<FileIssue>();
         var files = new SourceWalker(options, issues, found, cancellationToken).EnumerateFiles().ToArray();
         var reporter = new PercentReporter(progress, files.Length * 2);
+        progress?.Report(0);
         var prepared = Prepare(files, issues, reporter, cancellationToken);
 
         // Só arquivos do mesmo tamanho podem ser iguais; os demais nem precisam ser lidos por inteiro.
@@ -56,7 +57,7 @@ public sealed partial class MediaScanner
 
                 result.Add(new MediaItem(file.Source, file.Kind, file.Length, file.Date, file.DateSource, destination, duplicateKind, duplicateOf));
             }
-            catch (Exception ex) when (FileIssue.IsFileError(ex)) { issues.Add(FileIssue.From(file.Source.Path, ex)); }
+            catch (Exception ex) when (FileIssue.IsFileError(ex) && ex is not PortableSourceException { IsConnectionLost: true }) { issues.Add(FileIssue.From(file.Source.Path, ex)); }
             reporter.Step();
         }
         return new ScanResult(result, issues);
@@ -72,7 +73,8 @@ public sealed partial class MediaScanner
         var failures = new FileIssue?[files.Length];
         // Poucas leituras simultâneas: ajudam em SSD sem sobrecarregar um HD externo.
         var parallelism = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken };
-        Parallel.For(0, files.Length, parallelism, index =>
+        PortableSourceException? lost = null;
+        Parallel.For(0, files.Length, parallelism, (index, loop) =>
         {
             var file = files[index];
             var path = file.Path;
@@ -91,9 +93,17 @@ public sealed partial class MediaScanner
                 var (date, dateSource) = resolved;
                 prepared[index] = new PreparedFile(file, kind, length, date, dateSource);
             }
+            catch (PortableSourceException ex) when (ex.IsConnectionLost)
+            {
+                lost = ex;
+                loop.Stop();
+                return;
+            }
             catch (Exception ex) when (FileIssue.IsFileError(ex)) { failures[index] = FileIssue.From(path, ex); }
             reporter.Step();
         });
+        // Seguir só com o que já foi lido faria parecer que o celular tem poucas fotos.
+        if (lost is not null) throw lost;
         issues.AddRange(failures.OfType<FileIssue>());
         return prepared.OfType<PreparedFile>().ToList();
     }
@@ -137,18 +147,20 @@ public sealed partial class MediaScanner
     }
 
     /// <summary>
-    /// Em celulares lê só o começo das fotos. A data interna dos vídeos costuma ficar no fim do arquivo,
-    /// e buscá-la obrigaria a trazê-lo inteiro; vale então a do nome ou a informada pelo aparelho.
+    /// Em celulares, ler a data interna obriga a trazer o arquivo inteiro pelo cabo. Por isso valem antes a data do nome,
+    /// que as câmeras Android gravam, e a informada pelo aparelho, no iPhone; só as demais fotos são abertas.
     /// </summary>
     private static (DateTime Date, string Source) ResolveDate(PortableFile file, MediaKind kind)
     {
+        // O nome traz só o dia; a hora da modificação, quando é do mesmo dia, mantém as fotos em ordem.
+        if (ReadDateInName(file.Path) is { } named)
+            return (file.LastWriteTime is { } modified && modified.Date == named ? modified : named, DateSources.FileName);
+        if (file.CaptureTime is { } reported) return (reported, DateSources.Device);
         if (kind == MediaKind.Photo)
         {
             using var stream = file.OpenRead();
             if (ExifDateReader.Read(stream) is { } captured) return (captured, DateSources.Capture);
         }
-        if (ReadDateInName(file.Path) is { } named) return (named, DateSources.FileName);
-        if (file.CaptureTime is { } reported) return (reported, DateSources.Device);
         return (file.LastWriteTime ?? DateTime.Now, DateSources.Modified);
     }
 

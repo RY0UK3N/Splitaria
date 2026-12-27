@@ -296,7 +296,7 @@ public partial class MainWindow : Window
         foreach (var folder in added) _sourceFolders.Add(folder);
         if (added.Length > 0) InvalidateAnalysis();
         else if (!_foldersOpen && _screen is Screen.Review or Screen.Completion) ToggleFolders();
-        if (added.Length == 0) ShowStatus(folders.Count == 1 ? "Essa pasta já estava na lista" : "Essas pastas já estavam na lista");
+        if (added.Length == 0) ShowStatus(folders.Count == 1 ? "Essa origem já estava na lista" : "Essas origens já estavam na lista");
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -378,15 +378,17 @@ public partial class MainWindow : Window
         ClearResults();
         try
         {
+            var isSearching = true;
             var progress = new Progress<int>(value =>
             {
                 if (!IsBusy) return;
+                isSearching = false;
                 AnalysisProgress.Value = value;
                 if (!cancellationToken.IsCancellationRequested) AnalysisText.Text = "Analisando datas e duplicados…";
             });
             var found = new Progress<int>(count =>
             {
-                if (IsBusy && !cancellationToken.IsCancellationRequested && AnalysisProgress.Value == 0) AnalysisText.Text = $"Procurando no celular… {count}";
+                if (IsBusy && isSearching && !cancellationToken.IsCancellationRequested) AnalysisText.Text = $"Procurando no celular… {count}";
             });
             var result = await _scanner.ScanAsync(CurrentOptions(), progress, found, cancellationToken);
             foreach (var item in result.Items)
