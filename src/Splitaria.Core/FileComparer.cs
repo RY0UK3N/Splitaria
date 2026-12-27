@@ -6,10 +6,12 @@ namespace Splitaria.Core;
 internal static class FileComparer
 {
     private const int BufferSize = 1024 * 1024;
+    /// <summary>Pen-drives e cartões guardam a data com precisão de dois segundos.</summary>
+    private static readonly TimeSpan DateTolerance = TimeSpan.FromSeconds(2);
 
-    public static string ComputeHash(string path, CancellationToken cancellationToken)
+    public static string ComputeHash(SourceFile file, CancellationToken cancellationToken)
     {
-        using var stream = Open(path);
+        using var stream = file.OpenRead();
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[BufferSize];
         int read;
@@ -23,17 +25,21 @@ internal static class FileComparer
 
     /// <summary>
     /// Compara byte a byte e para na primeira diferença. Um arquivo existente que não pode ser lido
-    /// é tratado como diferente, para nunca descartar a origem.
+    /// é tratado como diferente, para nunca descartar a origem. De um celular, uma cópia com o mesmo tamanho
+    /// e a mesma data de modificação basta: ler tudo pelo cabo demoraria tanto quanto copiar de novo.
     /// </summary>
-    public static bool AreEqual(string source, string existing, CancellationToken cancellationToken)
+    public static bool AreEqual(SourceFile source, string existing, CancellationToken cancellationToken)
     {
-        using var sourceStream = Open(source);
         FileStream existingStream;
-        try { existingStream = Open(existing); }
+        try { existingStream = new FileStream(existing, FileMode.Open, FileAccess.Read, FileShare.Read, 0, FileOptions.SequentialScan); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         using (existingStream)
         {
-            if (sourceStream.Length != existingStream.Length) return false;
+            var portable = source as PortableFile;
+            if (portable is not null && portable.Length != existingStream.Length) return false;
+            if (portable?.LastWriteTime is { } modified && (File.GetLastWriteTime(existing) - modified).Duration() <= DateTolerance) return true;
+            using var sourceStream = source.OpenRead();
+            if (portable is null && sourceStream.Length != existingStream.Length) return false;
             var sourceBuffer = new byte[BufferSize];
             var existingBuffer = new byte[BufferSize];
             while (true)
@@ -52,7 +58,4 @@ internal static class FileComparer
     /// <summary>Nome original na posição 1; depois "nome (2)", "nome (3)"…</summary>
     public static string NumberedName(string path, int index) => index == 1 ? path : Path.Combine(
         Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)} ({index}){Path.GetExtension(path)}");
-
-    private static FileStream Open(string path) =>
-        new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 0, FileOptions.SequentialScan);
 }

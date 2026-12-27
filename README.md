@@ -49,7 +49,7 @@ atenção.
 
 ## Adicione, revise, organize
 
-1. Adicione uma ou mais pastas de origem.
+1. Adicione pastas ou aparelhos inteiros: celular, câmera, pen-drive, cartão ou HD.
 2. Escolha onde salvar Fotos e Vídeos — ou mantenha as pastas padrão do Windows.
 3. Clique em **Analisar**.
 4. Confira datas, destinos, duplicados e seleção.
@@ -61,6 +61,8 @@ atenção.
 
 ## Feito para revisar com calma
 
+- Leitura de celulares Android e iPhone pelo cabo, sem alterar nada neles.
+- Discos inteiros sem lixeira, arquivos do sistema, programas nem miniaturas.
 - Miniaturas agrupadas por mês ou lista detalhada, como preferir.
 - Prévia integrada de fotos e vídeos, com visualização ampliada.
 - Controles de reprodução, tempo e áudio na visualização maior de vídeos.
@@ -73,9 +75,9 @@ atenção.
 
 ## Versão atual
 
-**Splitaria 0.23.0 · Windows 64 bits · Instalador por usuário**
+**Splitaria 0.24.0 · Windows 64 bits · Instalador por usuário**
 
-Baixe `Splitaria-Setup-0.23.0-win-x64.exe` na página de
+Baixe `Splitaria-Setup-0.24.0-win-x64.exe` na página de
 [releases](https://github.com/RY0UK3N/Splitaria/releases/latest). A instalação
 normalmente não exige privilégios administrativos e já inclui o runtime e os
 componentes necessários para a reprodução de vídeos.
@@ -136,7 +138,7 @@ versionadas.
 
 O projeto utiliza **C#**, **WPF** e **.NET 10**. A reprodução e a visualização de
 vídeos utilizam **LibVLCSharp** e **libVLC**, enquanto o instalador para Windows
-é gerado com **Inno Setup**. Os códigos-fonte estão organizados em [`src/`](src/),
+é gerado com **Inno Setup**. Celulares são lidos com **MediaDevices**. Os códigos-fonte estão organizados em [`src/`](src/),
 com testes em [`tests/`](tests/) e ferramentas de compilação em
 [`scripts/`](scripts/).
 

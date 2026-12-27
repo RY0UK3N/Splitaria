@@ -7,12 +7,14 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Automation;
 using System.Windows.Threading;
 using System.ComponentModel;
+using System.Windows.Media.Imaging;
 using Geometry = System.Windows.Media.Geometry;
 
 namespace Splitaria.App;
@@ -49,6 +51,7 @@ public partial class MainWindow : Window
     private IReadOnlyList<MediaItem> _picked = [];
     private ICollectionView ItemsView => CollectionViewSource.GetDefaultView(_items);
     private bool IsBusy => _operation is not null;
+    private IEnumerable<string> LocalSources => _sourceFolders.Where(source => !PhoneSource.IsKey(source));
     private AppSettings Settings => ((App)Application.Current).Settings;
 
     public MainWindow()
@@ -98,10 +101,20 @@ public partial class MainWindow : Window
         FoldersVeil.Visibility = CloseFoldersButton.Visibility = When(_foldersOpen);
         FoldersTitleText.Text = _foldersOpen ? "Pastas" : "Confira as pastas";
         AnalyzeButtonText.Text = _foldersOpen ? "Analisar de novo" : "Analisar";
+        FoldersNoteText.Text = DescribeSkippedFolders() ?? "Os originais são sempre preservados.";
         RouteButton.Visibility = When(hasResults);
         RouteSourceText.Text = FolderLabels.OfSources(_sourceFolders);
         RouteDestinationText.Text = FolderLabels.OfDestinations(PhotoDestination, VideoDestination);
         UpdatePreviewHost();
+    }
+
+    /// <summary>Diz o que ficará de fora da análise; nulo quando tudo será lido.</summary>
+    private string? DescribeSkippedFolders()
+    {
+        var hasInnerDestination = LocalSources.Any(source => IsSameOrSubfolder(PhotoDestination, source) || IsSameOrSubfolder(VideoDestination, source));
+        if (_sourceFolders.Any(source => PhoneSource.IsKey(source) || ScanOptions.IsWholeDrive(source)))
+            return $"Ficam de fora: lixeira, sistema{(hasInnerDestination ? ", programas e as pastas de destino" : " e programas")}.";
+        return hasInnerDestination ? "As pastas de destino ficam de fora da análise." : null;
     }
 
     /// <summary>O vídeo é uma janela do Windows e apareceria por cima do que for aberto sobre a revisão.</summary>
@@ -253,13 +266,37 @@ public partial class MainWindow : Window
         if (folder is not null) AddSources([folder]);
     }
 
+    private async void ChooseDevice_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        IReadOnlyList<DeviceChoice> devices;
+        try { devices = await Task.Run(DeviceList.Read); }
+        finally { button.IsEnabled = true; }
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
+        foreach (var device in devices)
+        {
+            var choice = new MenuItem { Header = new TextBlock { Text = device.Label } };
+            choice.Click += (_, _) => AddSources([device.Source]);
+            menu.Items.Add(choice);
+        }
+        if (!devices.Any(device => PhoneSource.IsKey(device.Source)))
+            menu.Items.Add(new MenuItem
+            {
+                Header = new TextBlock { Text = "Para usar um celular, ligue o cabo, desbloqueie a tela\ne permita a transferência de arquivos.", FontSize = 12 },
+                IsEnabled = false
+            });
+        menu.IsOpen = true;
+    }
+
     private void AddSources(IReadOnlyCollection<string> folders)
     {
         var added = folders.Where(folder => !_sourceFolders.Contains(folder, StringComparer.OrdinalIgnoreCase)).ToArray();
         foreach (var folder in added) _sourceFolders.Add(folder);
         if (added.Length > 0) InvalidateAnalysis();
         else if (!_foldersOpen && _screen is Screen.Review or Screen.Completion) ToggleFolders();
-        if (added.Length == 0) ShowStatus(folders.Count == 1 ? "Essa pasta já estava na lista" : "Essas pastas já estavam na lista");
+        if (added.Length == 0) ShowStatus(folders.Count == 1 ? "Essa origem já estava na lista" : "Essas origens já estavam na lista");
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -341,8 +378,19 @@ public partial class MainWindow : Window
         ClearResults();
         try
         {
-            var progress = new Progress<int>(value => { if (IsBusy) AnalysisProgress.Value = value; });
-            var result = await _scanner.ScanAsync(CurrentOptions(), progress, cancellationToken);
+            var isSearching = true;
+            var progress = new Progress<int>(value =>
+            {
+                if (!IsBusy) return;
+                isSearching = false;
+                AnalysisProgress.Value = value;
+                if (!cancellationToken.IsCancellationRequested) AnalysisText.Text = "Analisando datas e duplicados…";
+            });
+            var found = new Progress<int>(count =>
+            {
+                if (IsBusy && isSearching && !cancellationToken.IsCancellationRequested) AnalysisText.Text = $"Procurando no celular… {count}";
+            });
+            var result = await _scanner.ScanAsync(CurrentOptions(), progress, found, cancellationToken);
             foreach (var item in result.Items)
             {
                 item.PropertyChanged += (_, args) => { if (args.PropertyName is nameof(MediaItem.IsSelected) or "") ScheduleSummaryRefresh(); };
@@ -377,8 +425,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private ScanOptions CurrentOptions() => new(_sourceFolders.ToArray(), PhotoDestination,
-        VideoDestination, SubfoldersCheckBox.IsChecked == true, Settings.FolderPattern);
+    private ScanOptions CurrentOptions() => new(LocalSources.ToArray(), PhotoDestination,
+        VideoDestination, SubfoldersCheckBox.IsChecked == true, Settings.FolderPattern,
+        _sourceFolders.Where(PhoneSource.IsKey).Select(PhoneSource.FromKey).ToArray());
 
     private async void EditDate_Click(object sender, RoutedEventArgs e)
     {
@@ -661,6 +710,15 @@ public partial class MainWindow : Window
         // A miniatura já carregada evita um quadro vazio enquanto a imagem maior é aberta.
         PreviewImage.Source = item.Kind == MediaKind.Photo ? ThumbnailLoader.GetCached(item.SourcePath)?.Image : null;
         PreviewPlaceholder.Visibility = PreviewVideo.Visibility = Visibility.Collapsed;
+        if (item is { Kind: MediaKind.Video, Source: PortableFile })
+        {
+            // Tocar exige trazer o vídeo inteiro pelo cabo; isso só acontece quando ele é ampliado.
+            PreviewImage.Source = ThumbnailLoader.GetCached(item.SourcePath)?.Image;
+            if (PreviewImage.Source is not null) return;
+            PreviewPlaceholder.Text = "Clique para trazer o vídeo do celular e assistir.";
+            PreviewPlaceholder.Visibility = Visibility.Visible;
+            return;
+        }
         if (item.Kind == MediaKind.Video)
         {
             PreviewVideo.Visibility = Visibility.Visible;
@@ -673,7 +731,7 @@ public partial class MainWindow : Window
         }
         try
         {
-            var photo = await Task.Run(() => PhotoLoader.Load(item.SourcePath, 640));
+            var photo = await Task.Run(() => LoadPreviewPhoto(item));
             if (request == _previewRequest) PreviewImage.Source = photo;
         }
         // Fotos danificadas ou sem suporte geram erros variados do Windows.
@@ -682,6 +740,22 @@ public partial class MainWindow : Window
             if (request != _previewRequest || PreviewImage.Source is not null) return;
             PreviewPlaceholder.Text = "Não foi possível gerar a prévia deste arquivo.";
             PreviewPlaceholder.Visibility = Visibility.Visible;
+        }
+    }
+
+    private static BitmapSource LoadPreviewPhoto(MediaItem item)
+    {
+        const int side = 640;
+        try { return PhotoLoader.Load(item.Source, side); }
+        catch (Exception) when (item.Source is PortableFile)
+        {
+            // O Windows pode não abrir o formato, como HEIC, mas o celular oferece uma miniatura pronta.
+            using var remote = ((PortableFile)item.Source).OpenThumbnail();
+            if (remote is null) throw;
+            using var memory = new MemoryStream();
+            remote.CopyTo(memory);
+            memory.Position = 0;
+            return PhotoLoader.Load(memory, side);
         }
     }
 
@@ -841,17 +915,19 @@ public partial class MainWindow : Window
     private bool ValidateFolders()
     {
         if (_sourceFolders.Count == 0) return Warn("Adicione ao menos uma pasta de origem.");
-        if (_sourceFolders.FirstOrDefault(folder => !Directory.Exists(folder)) is { } missingSource)
+        if (LocalSources.FirstOrDefault(folder => !Directory.Exists(folder)) is { } missingSource)
             return Warn($"Esta pasta de origem não está disponível:\n{missingSource}\n\nConecte o disco ou remova a pasta da lista.");
         if (string.IsNullOrWhiteSpace(PhotoDestination) || string.IsNullOrWhiteSpace(VideoDestination))
             return Warn("Escolha os destinos de fotos e vídeos.");
         if (new[] { PhotoDestination, VideoDestination }.FirstOrDefault(folder => !Directory.Exists(folder)) is { } missingDestination)
             return Warn($"Esta pasta de destino não está disponível:\n{missingDestination}\n\nConecte o disco ou escolha outra pasta.");
-        if (_sourceFolders.Any(source => IsSameOrSubfolder(PhotoDestination, source) ||
-                                         IsSameOrSubfolder(VideoDestination, source)))
-            return Warn("Os destinos não podem ficar dentro da pasta de origem.");
+        if (LocalSources.Any(source => IsSameFolder(PhotoDestination, source) || IsSameFolder(VideoDestination, source)))
+            return Warn("A origem e o destino não podem ser a mesma pasta.");
         return true;
     }
+
+    private static bool IsSameFolder(string first, string second) => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(first)),
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(second)), StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSameOrSubfolder(string candidate, string parent)
     {
@@ -889,7 +965,7 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(Settings.PhotoDestination)) PhotoDestination = Settings.PhotoDestination;
         if (!string.IsNullOrWhiteSpace(Settings.VideoDestination)) VideoDestination = Settings.VideoDestination;
 
-        var unavailable = _sourceFolders.Append(PhotoDestination).Append(VideoDestination)
+        var unavailable = LocalSources.Append(PhotoDestination).Append(VideoDestination)
             .Distinct(StringComparer.OrdinalIgnoreCase).Where(folder => !Directory.Exists(folder)).ToArray();
         InvalidateAnalysis();
         if (unavailable.Length > 0)

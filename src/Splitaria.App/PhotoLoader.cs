@@ -1,3 +1,4 @@
+using Splitaria.Core;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -8,9 +9,22 @@ namespace Splitaria.App;
 internal static class PhotoLoader
 {
     /// <param name="maximumSide">Maior lado em pixels; zero mantém o tamanho original.</param>
-    public static BitmapSource Load(string path, int maximumSide = 0)
+    public static BitmapSource Load(SourceFile file, int maximumSide = 0)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        if (file is not PortableFile)
+        {
+            using var local = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return Load(local, maximumSide);
+        }
+        // Do celular só dá para ler em sequência, e abrir uma imagem exige ir e voltar no arquivo.
+        using var memory = new MemoryStream();
+        using (var remote = file.OpenRead()) remote.CopyTo(memory);
+        memory.Position = 0;
+        return Load(memory, maximumSide);
+    }
+
+    public static BitmapSource Load(Stream stream, int maximumSide = 0)
+    {
         var frame = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
         var orientation = ReadOrientation(frame);
         var (width, height) = (frame.PixelWidth, frame.PixelHeight);

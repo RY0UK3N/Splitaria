@@ -16,15 +16,13 @@ public sealed partial class MediaScanner
           "07 - Julho", "08 - Agosto", "09 - Setembro", "10 - Outubro", "11 - Novembro", "12 - Dezembro" };
 
     public Task<ScanResult> ScanAsync(ScanOptions options, IProgress<int>? progress = null,
-        CancellationToken cancellationToken = default) => Task.Run(() =>
+        IProgress<int>? found = null, CancellationToken cancellationToken = default) => Task.Run(() =>
     {
         Validate(options);
         var issues = new List<FileIssue>();
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var files = options.SourceFolders
-            .SelectMany(folder => EnumerateFiles(folder, options.IncludeSubfolders, visited, issues, cancellationToken))
-            .Distinct(StringComparer.OrdinalIgnoreCase).Where(path => TryGetKind(path, out _)).ToArray();
+        var files = new SourceWalker(options, issues, found, cancellationToken).EnumerateFiles().ToArray();
         var reporter = new PercentReporter(progress, files.Length * 2);
+        progress?.Report(0);
         var prepared = Prepare(files, issues, reporter, cancellationToken);
 
         // Só arquivos do mesmo tamanho podem ser iguais; os demais nem precisam ser lidos por inteiro.
@@ -39,9 +37,9 @@ public sealed partial class MediaScanner
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var sourceHash = repeatedLengths.Contains(file.Length) ? FileComparer.ComputeHash(file.Path, cancellationToken) : null;
+                var sourceHash = repeatedLengths.Contains(file.Length) ? FileComparer.ComputeHash(file.Source, cancellationToken) : null;
                 var destinationRoot = file.Kind == MediaKind.Photo ? options.PhotoDestination : options.VideoDestination;
-                var destination = BuildDestination(destinationRoot, file.Date, Path.GetFileName(file.Path), options.FolderPattern);
+                var destination = BuildDestination(destinationRoot, file.Date, Path.GetFileName(file.Source.Path), options.FolderPattern);
                 var duplicateKind = DuplicateKind.None;
                 string? duplicateOf = null;
 
@@ -52,44 +50,60 @@ public sealed partial class MediaScanner
                 }
                 else
                 {
-                    (destination, duplicateKind, duplicateOf) = PlanDestination(file.Path, destination, reserved, cancellationToken);
-                    if (sourceHash is not null) sourceHashes[sourceHash] = file.Path;
+                    (destination, duplicateKind, duplicateOf) = PlanDestination(file.Source, destination, reserved, cancellationToken);
+                    if (sourceHash is not null) sourceHashes[sourceHash] = file.Source.Path;
                     reserved.Add(destination);
                 }
 
-                result.Add(new MediaItem(file.Path, file.Kind, file.Length, file.Date, file.DateSource, destination, duplicateKind, duplicateOf));
+                result.Add(new MediaItem(file.Source, file.Kind, file.Length, file.Date, file.DateSource, destination, duplicateKind, duplicateOf));
             }
-            catch (Exception ex) when (FileIssue.IsFileError(ex)) { issues.Add(FileIssue.From(file.Path, ex)); }
+            catch (Exception ex) when (FileIssue.IsFileError(ex) && ex is not PortableSourceException { IsConnectionLost: true }) { issues.Add(FileIssue.From(file.Source.Path, ex)); }
             reporter.Step();
         }
         return new ScanResult(result, issues);
     }, cancellationToken);
 
-    private sealed record PreparedFile(string Path, MediaKind Kind, long Length, DateTime Date, string DateSource);
+    private sealed record PreparedFile(SourceFile Source, MediaKind Kind, long Length, DateTime Date, string DateSource);
 
     /// <summary>Lê tamanho e data de vários arquivos ao mesmo tempo, mantendo a ordem original.</summary>
-    private static List<PreparedFile> Prepare(string[] files, List<FileIssue> issues, PercentReporter reporter,
+    private static List<PreparedFile> Prepare(SourceFile[] files, List<FileIssue> issues, PercentReporter reporter,
         CancellationToken cancellationToken)
     {
         var prepared = new PreparedFile?[files.Length];
         var failures = new FileIssue?[files.Length];
         // Poucas leituras simultâneas: ajudam em SSD sem sobrecarregar um HD externo.
         var parallelism = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken };
-        Parallel.For(0, files.Length, parallelism, index =>
+        PortableSourceException? lost = null;
+        Parallel.For(0, files.Length, parallelism, (index, loop) =>
         {
-            var path = files[index];
+            var file = files[index];
+            var path = file.Path;
             try
             {
                 TryGetKind(path, out var kind);
                 long length;
-                // Abrir o arquivo revela já na análise se ele está bloqueado.
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1)) length = stream.Length;
-                var (date, dateSource) = ResolveDate(path, kind);
-                prepared[index] = new PreparedFile(path, kind, length, date, dateSource);
+                (DateTime, string) resolved;
+                if (file is PortableFile portable) (length, resolved) = (portable.Length, ResolveDate(portable, kind));
+                else
+                {
+                    // Abrir o arquivo revela já na análise se ele está bloqueado.
+                    using (var stream = file.OpenRead()) length = stream.Length;
+                    resolved = ResolveDate(path, kind);
+                }
+                var (date, dateSource) = resolved;
+                prepared[index] = new PreparedFile(file, kind, length, date, dateSource);
+            }
+            catch (PortableSourceException ex) when (ex.IsConnectionLost)
+            {
+                lost = ex;
+                loop.Stop();
+                return;
             }
             catch (Exception ex) when (FileIssue.IsFileError(ex)) { failures[index] = FileIssue.From(path, ex); }
             reporter.Step();
         });
+        // Seguir só com o que já foi lido faria parecer que o celular tem poucas fotos.
+        if (lost is not null) throw lost;
         issues.AddRange(failures.OfType<FileIssue>());
         return prepared.OfType<PreparedFile>().ToList();
     }
@@ -126,14 +140,36 @@ public sealed partial class MediaScanner
         if (kind == MediaKind.Photo && TryReadPhotoTakenDate(path, out var captured)) return (captured, DateSources.Capture);
         var video = kind == MediaKind.Video ? VideoDateReader.Read(path) : default;
         if (video.Capture is { } recorded) return (recorded, DateSources.Recording);
-        var match = DateInNameRegex().Match(Path.GetFileNameWithoutExtension(path));
-        if (match.Success && DateTime.TryParseExact(
-            $"{match.Groups["year"].Value}-{match.Groups["month"].Value}-{match.Groups["day"].Value}",
-            "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-            return (parsed, DateSources.FileName);
+        if (ReadDateInName(path) is { } named) return (named, DateSources.FileName);
         // Abaixo do nome: aplicativos de mensagem e conversores regravam esta data.
         if (video.Encoded is { } encoded) return (encoded, DateSources.Recording);
         return (File.GetLastWriteTime(path), DateSources.Modified);
+    }
+
+    /// <summary>
+    /// Em celulares, ler a data interna obriga a trazer o arquivo inteiro pelo cabo. Por isso valem antes a data do nome,
+    /// que as câmeras Android gravam, e a informada pelo aparelho, no iPhone; só as demais fotos são abertas.
+    /// </summary>
+    private static (DateTime Date, string Source) ResolveDate(PortableFile file, MediaKind kind)
+    {
+        // O nome traz só o dia; a hora da modificação, quando é do mesmo dia, mantém as fotos em ordem.
+        if (ReadDateInName(file.Path) is { } named)
+            return (file.LastWriteTime is { } modified && modified.Date == named ? modified : named, DateSources.FileName);
+        if (file.CaptureTime is { } reported) return (reported, DateSources.Device);
+        if (kind == MediaKind.Photo)
+        {
+            using var stream = file.OpenRead();
+            if (ExifDateReader.Read(stream) is { } captured) return (captured, DateSources.Capture);
+        }
+        return (file.LastWriteTime ?? DateTime.Now, DateSources.Modified);
+    }
+
+    private static DateTime? ReadDateInName(string path)
+    {
+        var match = DateInNameRegex().Match(Path.GetFileNameWithoutExtension(path));
+        return match.Success && DateTime.TryParseExact(
+            $"{match.Groups["year"].Value}-{match.Groups["month"].Value}-{match.Groups["day"].Value}",
+            "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
     }
 
     private static bool TryReadPhotoTakenDate(string path, out DateTime date)
@@ -159,7 +195,16 @@ public sealed partial class MediaScanner
         }
         // Metadados danificados geram erros variados do Windows; nesse caso a data vem do nome ou da modificação.
         catch (Exception) { }
-        return false;
+        // Sem a extensão HEIF instalada, o Windows não abre as fotos do iPhone, mas a data delas continua legível.
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".heic" or ".heif")) return false;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (ExifDateReader.Read(stream) is not { } captured) return false;
+            date = captured;
+            return true;
+        }
+        catch (Exception ex) when (FileIssue.IsFileError(ex)) { return false; }
     }
 
     private static object? ReadMetadata(BitmapMetadata metadata, string query)
@@ -199,7 +244,7 @@ public sealed partial class MediaScanner
                 plans.Add(new DatePlan(item, date, destination, DuplicateKind.InSource, item.DuplicateOf));
                 continue;
             }
-            var plan = PlanDestination(item.SourcePath, destination, reserved, CancellationToken.None);
+            var plan = PlanDestination(item.Source, destination, reserved, CancellationToken.None);
             reserved.Add(plan.Destination);
             plans.Add(new DatePlan(item, date, plan.Destination, plan.Kind, plan.DuplicateOf));
         }
@@ -223,44 +268,9 @@ public sealed partial class MediaScanner
         };
     }
 
-    /// <summary>Percorre pasta por pasta, para que um erro em uma delas não esconda o conteúdo das outras.</summary>
-    private static IEnumerable<string> EnumerateFiles(string root, bool includeSubfolders, HashSet<string> visited,
-        List<FileIssue> issues, CancellationToken cancellationToken)
-    {
-        var pending = new Queue<DirectoryInfo>();
-        pending.Enqueue(new DirectoryInfo(root));
-        while (pending.TryDequeue(out var folder))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string[] files;
-            try
-            {
-                // Resolver atalhos de pasta evita voltas infinitas e leituras repetidas.
-                var realPath = folder.LinkTarget is null ? folder.FullName : folder.ResolveLinkTarget(true)?.FullName ?? folder.FullName;
-                if (!visited.Add(Path.TrimEndingDirectorySeparator(realPath))) continue;
-                files = Directory.GetFiles(folder.FullName);
-                if (includeSubfolders)
-                    foreach (var child in folder.GetDirectories()) pending.Enqueue(child);
-            }
-            catch (Exception ex) when (FileIssue.IsFileError(ex))
-            {
-                if (!IsSystemFolder(folder)) issues.Add(FileIssue.From(folder.FullName, ex));
-                continue;
-            }
-            foreach (var file in files) yield return file;
-        }
-    }
-
-    // Pastas internas do Windows, como "System Volume Information", são sempre bloqueadas e não têm fotos do usuário.
-    private static bool IsSystemFolder(DirectoryInfo folder)
-    {
-        try { return folder.Parent is not null && folder.Exists && folder.Attributes.HasFlag(FileAttributes.System); }
-        catch (Exception ex) when (FileIssue.IsFileError(ex)) { return false; }
-    }
-
     /// <summary>Define o destino sem que dois arquivos diferentes disputem o mesmo nome.</summary>
     private static (string Destination, DuplicateKind Kind, string? DuplicateOf) PlanDestination(
-        string source, string preferred, HashSet<string> reserved, CancellationToken cancellationToken)
+        SourceFile source, string preferred, HashSet<string> reserved, CancellationToken cancellationToken)
     {
         for (var index = 1; ; index++)
         {
@@ -282,7 +292,7 @@ public sealed partial class MediaScanner
 
     private static void Validate(ScanOptions options)
     {
-        if (options.SourceFolders.Count == 0) throw new ArgumentException("Selecione ao menos uma pasta de origem.");
+        if (options.SourceFolders.Count == 0 && options.PortableSources is not { Count: > 0 }) throw new ArgumentException("Selecione ao menos uma pasta de origem.");
         if (string.IsNullOrWhiteSpace(options.PhotoDestination)) throw new ArgumentException("Selecione o destino das fotos.");
         if (string.IsNullOrWhiteSpace(options.VideoDestination)) throw new ArgumentException("Selecione o destino dos vídeos.");
     }

@@ -17,6 +17,7 @@
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <local:FolderNameConverter x:Key="FolderName" />
+        <local:FolderDetailConverter x:Key="FolderDetail" />
         <Style x:Key="FieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
         </Style>
@@ -86,9 +87,12 @@
                 <TextBlock Text="Solte suas pastas aqui" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,22,0,0" />
                 <TextBlock Text="Fotos e vídeos serão copiados por ano e mês. Os originais ficam onde estão." FontSize="14"
                            Foreground="{DynamicResource MutedTextBrush}" HorizontalAlignment="Center" Margin="0,10,0,26" />
-                <Button Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Center" Padding="28,14" Click="ChooseSource_Click">
-                    <TextBlock Text="Escolher pastas" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                </Button>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button Style="{StaticResource PrimaryButtonStyle}" Margin="5,0" Padding="28,14" Click="ChooseSource_Click">
+                        <TextBlock Text="Escolher pastas" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Button>
+                    <Button Content="Escolher aparelho" Background="{DynamicResource SurfaceBrush}" Margin="5,0" Padding="24,14" ToolTip="Celular, câmera, pen-drive, cartão ou HD" Click="ChooseDevice_Click" />
+                </StackPanel>
             </StackPanel>
         </Border>
 
@@ -368,14 +372,17 @@
                                                 </Button>
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Converter={StaticResource FolderName}}" FontSize="13" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding Mode=OneWay}" Style="{StaticResource PathTextStyle}" Margin="0,2,0,0" />
+                                                    <TextBlock Text="{Binding Mode=OneWay, Converter={StaticResource FolderDetail}}" Style="{StaticResource PathTextStyle}" Margin="0,2,0,0" />
                                                 </StackPanel>
                                             </DockPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
-                            <Button Style="{StaticResource LinkButtonStyle}" Content="Adicionar pasta" HorizontalAlignment="Left" Margin="-10,4,0,8" Click="ChooseSource_Click" />
+                            <StackPanel Orientation="Horizontal" Margin="-10,4,0,8">
+                                <Button Style="{StaticResource LinkButtonStyle}" Content="Adicionar pasta" Margin="0" Click="ChooseSource_Click" />
+                                <Button Style="{StaticResource LinkButtonStyle}" Content="Adicionar aparelho" Margin="0" ToolTip="Celular, câmera, pen-drive, cartão ou HD" Click="ChooseDevice_Click" />
+                            </StackPanel>
                             <CheckBox x:Name="SubfoldersCheckBox" Content="Incluir subpastas" IsChecked="True" />
                         </StackPanel>
                         <StackPanel Grid.Column="2">
@@ -405,7 +412,7 @@
                         </Button>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock x:Name="StatusText" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,3" Visibility="Collapsed" />
-                            <TextBlock Text="Os originais são sempre preservados." Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock x:Name="FoldersNoteText" Style="{StaticResource FieldLabelStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
                 </StackPanel>
