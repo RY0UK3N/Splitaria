@@ -7,6 +7,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Input;
@@ -98,10 +99,20 @@ public partial class MainWindow : Window
         FoldersVeil.Visibility = CloseFoldersButton.Visibility = When(_foldersOpen);
         FoldersTitleText.Text = _foldersOpen ? "Pastas" : "Confira as pastas";
         AnalyzeButtonText.Text = _foldersOpen ? "Analisar de novo" : "Analisar";
+        FoldersNoteText.Text = DescribeSkippedFolders() ?? "Os originais são sempre preservados.";
         RouteButton.Visibility = When(hasResults);
         RouteSourceText.Text = FolderLabels.OfSources(_sourceFolders);
         RouteDestinationText.Text = FolderLabels.OfDestinations(PhotoDestination, VideoDestination);
         UpdatePreviewHost();
+    }
+
+    /// <summary>Diz o que ficará de fora da análise; nulo quando tudo será lido.</summary>
+    private string? DescribeSkippedFolders()
+    {
+        var hasInnerDestination = _sourceFolders.Any(source => IsSameOrSubfolder(PhotoDestination, source) || IsSameOrSubfolder(VideoDestination, source));
+        if (_sourceFolders.Any(ScanOptions.IsWholeDrive))
+            return $"Ficam de fora: lixeira, sistema{(hasInnerDestination ? ", programas e as pastas de destino" : " e programas")}.";
+        return hasInnerDestination ? "As pastas de destino ficam de fora da análise." : null;
     }
 
     /// <summary>O vídeo é uma janela do Windows e apareceria por cima do que for aberto sobre a revisão.</summary>
@@ -251,6 +262,24 @@ public partial class MainWindow : Window
     {
         var folder = ChooseFolder("Escolha a pasta que contém suas fotos e vídeos");
         if (folder is not null) AddSources([folder]);
+    }
+
+    private async void ChooseDevice_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        IReadOnlyList<DriveChoice> drives;
+        try { drives = await Task.Run(DriveList.Read); }
+        finally { button.IsEnabled = true; }
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
+        foreach (var drive in drives)
+        {
+            var choice = new MenuItem { Header = new TextBlock { Text = drive.Label } };
+            choice.Click += (_, _) => AddSources([drive.Path]);
+            menu.Items.Add(choice);
+        }
+        menu.IsOpen = true;
     }
 
     private void AddSources(IReadOnlyCollection<string> folders)
@@ -847,11 +876,13 @@ public partial class MainWindow : Window
             return Warn("Escolha os destinos de fotos e vídeos.");
         if (new[] { PhotoDestination, VideoDestination }.FirstOrDefault(folder => !Directory.Exists(folder)) is { } missingDestination)
             return Warn($"Esta pasta de destino não está disponível:\n{missingDestination}\n\nConecte o disco ou escolha outra pasta.");
-        if (_sourceFolders.Any(source => IsSameOrSubfolder(PhotoDestination, source) ||
-                                         IsSameOrSubfolder(VideoDestination, source)))
-            return Warn("Os destinos não podem ficar dentro da pasta de origem.");
+        if (_sourceFolders.Any(source => IsSameFolder(PhotoDestination, source) || IsSameFolder(VideoDestination, source)))
+            return Warn("A origem e o destino não podem ser a mesma pasta.");
         return true;
     }
+
+    private static bool IsSameFolder(string first, string second) => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(first)),
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(second)), StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSameOrSubfolder(string candidate, string parent)
     {

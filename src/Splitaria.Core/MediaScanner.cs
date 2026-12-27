@@ -20,10 +20,8 @@ public sealed partial class MediaScanner
     {
         Validate(options);
         var issues = new List<FileIssue>();
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var files = options.SourceFolders
-            .SelectMany(folder => EnumerateFiles(folder, options.IncludeSubfolders, visited, issues, cancellationToken))
-            .Distinct(StringComparer.OrdinalIgnoreCase).Where(path => TryGetKind(path, out _)).ToArray();
+        var files = new SourceWalker(options, issues, cancellationToken).EnumerateFiles()
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var reporter = new PercentReporter(progress, files.Length * 2);
         var prepared = Prepare(files, issues, reporter, cancellationToken);
 
@@ -221,41 +219,6 @@ public sealed partial class MediaScanner
             FolderPattern.FlatYearAndNumericMonth => Path.Combine(root, $"{year}-{month}", fileName),
             _ => Path.Combine(root, year, namedMonth, fileName)
         };
-    }
-
-    /// <summary>Percorre pasta por pasta, para que um erro em uma delas não esconda o conteúdo das outras.</summary>
-    private static IEnumerable<string> EnumerateFiles(string root, bool includeSubfolders, HashSet<string> visited,
-        List<FileIssue> issues, CancellationToken cancellationToken)
-    {
-        var pending = new Queue<DirectoryInfo>();
-        pending.Enqueue(new DirectoryInfo(root));
-        while (pending.TryDequeue(out var folder))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string[] files;
-            try
-            {
-                // Resolver atalhos de pasta evita voltas infinitas e leituras repetidas.
-                var realPath = folder.LinkTarget is null ? folder.FullName : folder.ResolveLinkTarget(true)?.FullName ?? folder.FullName;
-                if (!visited.Add(Path.TrimEndingDirectorySeparator(realPath))) continue;
-                files = Directory.GetFiles(folder.FullName);
-                if (includeSubfolders)
-                    foreach (var child in folder.GetDirectories()) pending.Enqueue(child);
-            }
-            catch (Exception ex) when (FileIssue.IsFileError(ex))
-            {
-                if (!IsSystemFolder(folder)) issues.Add(FileIssue.From(folder.FullName, ex));
-                continue;
-            }
-            foreach (var file in files) yield return file;
-        }
-    }
-
-    // Pastas internas do Windows, como "System Volume Information", são sempre bloqueadas e não têm fotos do usuário.
-    private static bool IsSystemFolder(DirectoryInfo folder)
-    {
-        try { return folder.Parent is not null && folder.Exists && folder.Attributes.HasFlag(FileAttributes.System); }
-        catch (Exception ex) when (FileIssue.IsFileError(ex)) { return false; }
     }
 
     /// <summary>Define o destino sem que dois arquivos diferentes disputem o mesmo nome.</summary>

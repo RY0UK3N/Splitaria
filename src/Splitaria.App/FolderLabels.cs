@@ -1,3 +1,4 @@
+using Splitaria.Core;
 using System.Globalization;
 using System.IO;
 using System.Windows.Data;
@@ -9,6 +10,7 @@ internal static class FolderLabels
 {
     public static string NameOf(string path)
     {
+        if (path.Length == 3 && ScanOptions.IsWholeDrive(path)) return DriveList.NameOf(path);
         var trimmed = Path.TrimEndingDirectorySeparator(path);
         // No disco estas pastas se chamam Pictures e Videos, mas o Windows mostra o nome traduzido.
         if (IsSpecial(trimmed, Environment.SpecialFolder.MyPictures)) return "Imagens";

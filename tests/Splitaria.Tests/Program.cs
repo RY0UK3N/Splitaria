@@ -1,5 +1,6 @@
 using Splitaria.Core;
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -84,6 +85,7 @@ try
     await TestCancellationAsync(scanner, organizer);
     await TestEmbeddedDatesAsync();
     await TestChangeDateAsync(scanner, organizer);
+    await TestWholeDriveAsync(scanner);
 }
 finally
 {
@@ -339,6 +341,39 @@ async Task TestChangeDateAsync(MediaScanner scanner, MediaOrganizer organizer)
     var result = await organizer.CopyAsync(items, DuplicateAction.Skip);
     Check("Copia com a data corrigida", result.Copied == 2 && ReadAll(Path.Combine(output, "1998")).Count() == 3);
     Check("Não altera o original", File.GetLastWriteTime(Path.Combine(root, "in", "a", "scan.jpg")) == new DateTime(2026, 5, 10));
+}
+
+async Task TestWholeDriveAsync(MediaScanner scanner)
+{
+    var root = Path.Combine(testRoot, "drive");
+    var date = new DateTime(2026, 5, 10);
+    string[] expected = ["DCIM/Camera/a.jpg", "Android/media/com.whatsapp/WhatsApp Images/b.jpg", "Windows.old/Users/c.jpg", "Projetos/Windows/d.jpg"];
+    string[] ignored = ["$RECYCLE.BIN/e.jpg", "Windows/Web/f.jpg", "Program Files/App/g.png", "Users/Ana/AppData/Local/h.jpg", "DCIM/.thumbnails/i.jpg",
+        "Android/data/app/j.jpg", "DCIM/Camera/._a.jpg", "Organizadas/2026/k.jpg"];
+    foreach (var file in expected.Concat(ignored)) await WriteAsync(Path.Combine(root, file), file, date);
+    File.SetAttributes(Path.Combine(root, "$RECYCLE.BIN"), FileAttributes.Hidden | FileAttributes.System);
+
+    var folderItems = (await scanner.ScanAsync(new ScanOptions([root], Path.Combine(root, "Organizadas"), Path.Combine(root, "Organizadas")))).Items;
+    Check("Em uma pasta comum, só ignora o destino e os arquivos do macOS", folderItems.Count == expected.Length + ignored.Length - 2);
+
+    // Uma letra de unidade provisória faz a pasta parecer um pen-drive.
+    var letter = Enumerable.Range('G', 'Z' - 'G' + 1).Select(code => $"{(char)code}:").First(drive => !Directory.Exists(drive + "\\"));
+    await RunAsync("subst", letter, root);
+    try
+    {
+        var drive = letter + "\\";
+        var result = await scanner.ScanAsync(new ScanOptions([drive], Path.Combine(drive, "Organizadas"), Path.Combine(drive, "Organizadas")));
+        Check("Em um disco inteiro, ignora lixeira, sistema, programas e miniaturas", result.Issues.Count == 0 &&
+            result.Items.Select(item => Path.GetRelativePath(drive, item.SourcePath).Replace('\\', '/')).Order(StringComparer.Ordinal)
+                .SequenceEqual(expected.Order(StringComparer.Ordinal)));
+    }
+    finally { await RunAsync("subst", letter, "/D"); }
+
+    static async Task RunAsync(string program, params string[] arguments)
+    {
+        using var process = Process.Start(new ProcessStartInfo(program, arguments) { CreateNoWindow = true })!;
+        await process.WaitForExitAsync();
+    }
 }
 
 static async Task WriteAsync(string path, string content, DateTime modified)
